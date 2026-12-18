@@ -1,0 +1,1147 @@
+class_name DesolateTempleRoadScene
+extends Node3D
+## Painted Skin: Taiyuan Nocturne — Mist-Shrouded Desolate Temple Road
+## Connects Taiyuan Market (South Gate) to the Exorcism Courtyard (North Gate).
+## Features rainy stone path, arched bridge over misty stream, gothic cypress & crimson-plum bokeh groves,
+## vermilion lantern posts, GothicRainAtmosphere, Daoist Exorcism Brazier (Full Heal + Banter),
+## 2 visible animated roaming ghosts (paper_wisp & grave_specter) with Millington perception + 0.55s '!' telegraph,
+## iron-strapped Offering Chest (+90 文 + anshen_soup), and Ancient Exorcism Stele (0.85 glow).
+
+signal return_to_market
+signal enter_boss_courtyard
+signal enter_boss_sanctum
+signal encounter_triggered(enemy_id: String)
+signal brazier_banter_requested
+
+const HERO_IDS: Array[String] = ["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"]
+const HERO_PIXEL_SIZE: float = 0.0086
+const FOLLOW_STAGGER_M: float = 1.55
+const MOVE_SPEED: float = 4.65
+const STEP_DIST_INTERVAL: float = 0.72
+const GHOST_TELEGRAPH_DURATION: float = 0.55
+
+const BRAZIER_POS := Vector3(-3.6, 0.0, 5.2)
+const CHEST_POS := Vector3(4.8, 0.0, 4.6)
+const STELE_POS := Vector3(4.5, 0.0, -4.4)
+const SOUTH_GATE_POS := Vector3(0.0, 0.2, 7.6)
+const NORTH_GATE_POS := Vector3(0.0, 0.2, -7.8)
+
+var _camera_rig: HD2DCameraRig
+var _atmo: GothicRainAtmosphere
+var _dialogue_ui: RPGDialogueShopUI
+
+var _heroes: Array[Dictionary] = []
+var _trail_points: Array[Vector3] = []
+var _step_dist_accum: float = 0.0
+var _portal_cooldown: float = 0.0
+var _capture_frozen: bool = false
+var _elapsed: float = 0.0
+
+# Roaming field ghosts (Millington perception + 0.55s '!' telegraph)
+var _ghosts: Array[Dictionary] = []
+var _defeated_ids: Dictionary = {}
+
+# Offering Chest state
+var _chest_opened: bool = false
+var _chest_lid: Node3D = null
+var _chest_light: OmniLight3D = null
+
+# Exploration HUD
+var _hud_layer := CanvasLayer.new()
+var _hud_root := Control.new()
+var _zone_panel: PanelContainer
+var _zone_title_lbl := Label.new()
+var _zone_sub_lbl := Label.new()
+var _prompt_panel: PanelContainer
+var _prompt_lbl := Label.new()
+var _controls_lbl := Label.new()
+var _toast_lbl := Label.new()
+var _toast_timer: float = 0.0
+var _hud_visible: bool = true
+var _active_interactable: String = ""
+
+
+func _ready() -> void:
+	_load_persistent_flags()
+	_build_environment_and_diorama()
+	_build_party_and_ghosts()
+	_build_hud_and_dialogue_ui()
+	_setup_camera()
+	refresh_ui()
+	if AdaptiveBGM != null and AdaptiveBGM.has_method("set_mood"):
+		AdaptiveBGM.set_mood("trail")
+
+
+func _t(zh: String, en: String) -> String:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and gs.has_method("t"):
+		return str(gs.call("t", zh, en))
+	return zh
+
+
+func _get_gold() -> int:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "gold" in gs:
+		return int(gs.get("gold"))
+	return 180
+
+
+func _load_persistent_flags() -> void:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs == null:
+		return
+	if "defeated_road_enemies" in gs:
+		var arr = gs.get("defeated_road_enemies")
+		if typeof(arr) == TYPE_ARRAY:
+			for eid in arr:
+				_defeated_ids[str(eid)] = true
+	if "road_chest_opened" in gs and bool(gs.get("road_chest_opened")):
+		_chest_opened = true
+	elif gs.has_method("has_flag") and bool(gs.call("has_flag", "road_offering_chest_opened")):
+		_chest_opened = true
+	elif bool(gs.get_meta("road_offering_chest_opened", false)):
+		_chest_opened = true
+
+
+func _build_environment_and_diorama() -> void:
+	var we := HD2DSceneHelpers.build_hd2d_environment(false)
+	we.environment.fog_density = 0.017
+	add_child(we)
+
+	var moon := DirectionalLight3D.new()
+	moon.name = "DesolateMoonlight"
+	moon.light_color = Color(0.72, 0.78, 0.85)
+	moon.light_energy = 0.72
+	moon.shadow_enabled = true
+	moon.rotation_degrees = Vector3(-42.0, -26.0, 0.0)
+	add_child(moon)
+
+	# Outer misty dark grass terrain
+	var grass_base := MeshInstance3D.new()
+	var gbm := PlaneMesh.new()
+	gbm.size = Vector2(36.0, 32.0)
+	grass_base.mesh = gbm
+	var grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(14, 14, 1))
+	grass_mat.albedo_color = Color(0.54, 0.64, 0.58)
+	grass_base.material_override = grass_mat
+	add_child(grass_base)
+
+	# Rain-slicked central temple road flagstones
+	var road := MeshInstance3D.new()
+	road.name = "TempleStoneRoad"
+	var rm := PlaneMesh.new()
+	rm.size = Vector2(10.8, 22.0)
+	road.mesh = rm
+	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(6, 12, 1))
+	stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
+	road.material_override = stone_mat
+	road.position = Vector3(0.0, 0.02, 0.0)
+	add_child(road)
+
+	# Misty Stream crossing horizontally at z = -0.3 under the Arched Stone Bridge
+	var stream := MeshInstance3D.new()
+	stream.name = "DesolateMistyStream"
+	var sm := PlaneMesh.new()
+	sm.size = Vector2(34.0, 3.6)
+	stream.mesh = sm
+	stream.position = Vector3(0.0, 0.03, -0.3)
+	var water_shader := ResourceLoader.load("res://shaders/hd2d_water.gdshader") as Shader
+	if water_shader != null:
+		var wmat := ShaderMaterial.new()
+		wmat.shader = water_shader
+		wmat.set_shader_parameter("deep_color", Color(0.07, 0.15, 0.21, 0.94))
+		wmat.set_shader_parameter("foam_color", Color(0.32, 0.72, 0.66, 0.94))
+		wmat.set_shader_parameter("pixel_steps", 48.0)
+		stream.material_override = wmat
+	add_child(stream)
+
+	# Arched Stone Bridge rotated 90 deg so travelers cross North-South cleanly!
+	var bridge := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_stone_bridge.glb", Vector3(1.16, 1.16, 1.16))
+	bridge.name = "TempleRoadBridge"
+	bridge.position = Vector3(0.0, 0.0, -0.3)
+	bridge.rotation_degrees.y = 90.0
+	add_child(bridge)
+
+	# Gothic Cypress & Crimson-Plum Bokeh Groves framing the road (zero occlusion of actors)
+	var grove_spots := [
+		["pine", Vector3(-8.8, 0.0, 6.2), 1.24, 15.0],
+		["maple", Vector3(-8.6, 0.0, 1.8), 1.12, -28.0],
+		["pine", Vector3(-9.0, 0.0, -3.4), 1.28, 42.0],
+		["maple", Vector3(-8.6, 0.0, -7.2), 1.15, -10.0],
+		["maple", Vector3(8.6, 0.0, 6.0), 1.14, 34.0],
+		["pine", Vector3(9.0, 0.0, 1.4), 1.26, -40.0],
+		["maple", Vector3(8.7, 0.0, -3.6), 1.16, 22.0],
+		["pine", Vector3(9.2, 0.0, -7.4), 1.28, -18.0],
+	]
+	for gs_item in grove_spots:
+		var path := "res://assets/models/hd2d_tree_pine.glb" if gs_item[0] == "pine" else "res://assets/models/hd2d_tree_maple.glb"
+		var sc: float = float(gs_item[2])
+		var tree := HD2DSceneHelpers.load_glb_matte(path, Vector3(sc, sc, sc))
+		tree.position = gs_item[1]
+		tree.rotation_degrees.y = float(gs_item[3])
+		add_child(tree)
+
+	# Distant ruined shrine bell-tower silhouette beyond the north mist
+	var distant_shrine := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_bell_tower.glb", Vector3(0.92, 0.92, 0.92))
+	distant_shrine.name = "DistantDesolateShrine"
+	distant_shrine.position = Vector3(-5.8, 0.0, -10.6)
+	add_child(distant_shrine)
+
+	# Gothic Rain Atmosphere + Daoist Exorcism Brazier at Vector3(-3.6, 0.0, 5.2)
+	_atmo = GothicRainAtmosphere.new()
+	_atmo.name = "RoadRainAtmosphere"
+	add_child(_atmo)
+	_atmo.setup_biome("road", Vector3(-11.0, 0.0, -10.5), Vector3(11.0, 8.2, 9.5))
+	add_child(_atmo.build_daoist_brazier(BRAZIER_POS))
+
+	# Vermilion Lantern Posts lining the temple road
+	for lp in [Vector3(-4.8, 0.0, 2.2), Vector3(4.8, 0.0, 2.0), Vector3(-4.6, 0.0, -3.4), Vector3(4.6, 0.0, -6.2)]:
+		add_child(_build_lantern_post(lp))
+
+	# Sculpted Iron-Strapped Offering Chest (+90 文 + anshen_soup)
+	_build_offering_chest()
+
+	# Ancient Exorcism Stele (restrained 0.85 glow)
+	_build_exorcism_stele()
+
+	# South Gate (Return to Market) & North Gate (Enter Boss Courtyard)
+	_build_gate_marker("SouthMarketGate", SOUTH_GATE_POS, Color(1.0, 0.64, 0.28))
+	_build_gate_marker("NorthBossGate", NORTH_GATE_POS, Color(0.92, 0.28, 0.24))
+
+
+func _build_lantern_post(pos: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos
+
+	var wood_mat := StandardMaterial3D.new()
+	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
+	if wtex != null:
+		wood_mat.albedo_texture = wtex
+	wood_mat.albedo_color = Color(0.28, 0.22, 0.20)
+	wood_mat.roughness = 0.98
+	wood_mat.metallic = 0.0
+	wood_mat.metallic_specular = 0.02
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var glow_mat := StandardMaterial3D.new()
+	var ltex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_lantern_glow.png")
+	if ltex != null:
+		glow_mat.albedo_texture = ltex
+	glow_mat.albedo_color = Color(0.96, 0.34, 0.20)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color(0.95, 0.32, 0.18)
+	glow_mat.emission_energy_multiplier = 2.0
+	glow_mat.roughness = 0.96
+	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var pole := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.14, 2.25, 0.14)
+	pole.mesh = pm
+	pole.material_override = wood_mat
+	pole.position = Vector3(0.0, 1.125, 0.0)
+	root.add_child(pole)
+
+	var globe := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.32, 0.40, 0.32)
+	globe.mesh = gm
+	globe.material_override = glow_mat
+	globe.position = Vector3(0.0, 2.05, 0.0)
+	root.add_child(globe)
+
+	root.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.1, 0.0), Color(1.0, 0.48, 0.26), 2.1, 6.8))
+	return root
+
+
+func _build_offering_chest() -> void:
+	var chest := Node3D.new()
+	chest.name = "IronStrappedOfferingChest"
+	chest.position = CHEST_POS
+	chest.rotation_degrees.y = -24.0
+	add_child(chest)
+
+	var wood_mat := StandardMaterial3D.new()
+	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
+	if wtex != null:
+		wood_mat.albedo_texture = wtex
+	wood_mat.albedo_color = Color(0.46, 0.30, 0.20)
+	wood_mat.roughness = 0.97
+	wood_mat.metallic = 0.0
+	wood_mat.metallic_specular = 0.02
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var iron_mat := StandardMaterial3D.new()
+	iron_mat.albedo_color = Color(0.22, 0.25, 0.30)
+	iron_mat.roughness = 0.96
+	iron_mat.metallic = 0.0
+	iron_mat.metallic_specular = 0.02
+	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var clasp_mat := StandardMaterial3D.new()
+	clasp_mat.albedo_color = Color(0.92, 0.74, 0.34)
+	clasp_mat.emission_enabled = true
+	clasp_mat.emission = Color(0.95, 0.72, 0.28)
+	clasp_mat.emission_energy_multiplier = 0.85
+	clasp_mat.roughness = 0.96
+	clasp_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.96, 0.48, 0.64)
+	body.mesh = bm
+	body.material_override = wood_mat
+	body.position = Vector3(0.0, 0.24, 0.0)
+	chest.add_child(body)
+
+	# Iron vertical corner straps
+	var strap_m := BoxMesh.new()
+	strap_m.size = Vector3(0.09, 0.50, 0.68)
+	for sx in [-0.36, 0.36]:
+		var strap := MeshInstance3D.new()
+		strap.mesh = strap_m
+		strap.material_override = iron_mat
+		strap.position = Vector3(sx, 0.25, 0.0)
+		chest.add_child(strap)
+
+	# Hinged Lid Pivot
+	_chest_lid = Node3D.new()
+	_chest_lid.name = "ChestLidPivot"
+	_chest_lid.position = Vector3(0.0, 0.48, -0.32)
+	chest.add_child(_chest_lid)
+
+	var lid_mesh_node := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.98, 0.20, 0.66)
+	lid_mesh_node.mesh = lm
+	lid_mesh_node.material_override = wood_mat
+	lid_mesh_node.position = Vector3(0.0, 0.10, 0.32)
+	_chest_lid.add_child(lid_mesh_node)
+
+	var clasp := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.18, 0.16, 0.08)
+	clasp.mesh = cm
+	clasp.material_override = clasp_mat
+	clasp.position = Vector3(0.0, 0.04, 0.66)
+	_chest_lid.add_child(clasp)
+
+	_chest_light = HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 0.95, 0.1), Color(1.0, 0.78, 0.34), 1.4, 4.2)
+	chest.add_child(_chest_light)
+
+	if _chest_opened:
+		_chest_lid.rotation_degrees.x = -76.0
+		_chest_light.light_energy = 0.25
+
+
+func _build_exorcism_stele() -> void:
+	var stele := Node3D.new()
+	stele.name = "AncientExorcismStele"
+	stele.position = STELE_POS
+	stele.rotation_degrees.y = -18.0
+	add_child(stele)
+
+	var stone_mat := StandardMaterial3D.new()
+	var stex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_stone_flag.png")
+	if stex != null:
+		stone_mat.albedo_texture = stex
+	stone_mat.albedo_color = Color(0.46, 0.52, 0.58)
+	stone_mat.roughness = 0.98
+	stone_mat.metallic = 0.0
+	stone_mat.metallic_specular = 0.02
+	stone_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	# Restrained jade exorcism rune face (prevents ACES bloom glare behind pale paper_wisp!)
+	var rune_mat := StandardMaterial3D.new()
+	rune_mat.albedo_color = Color(0.22, 0.58, 0.48)
+	rune_mat.emission_enabled = true
+	rune_mat.emission = Color(0.18, 0.56, 0.46)
+	rune_mat.emission_energy_multiplier = 0.55
+	rune_mat.roughness = 0.96
+	rune_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var plinth := MeshInstance3D.new()
+	var plm := BoxMesh.new()
+	plm.size = Vector3(1.25, 0.34, 0.82)
+	plinth.mesh = plm
+	plinth.material_override = stone_mat
+	plinth.position = Vector3(0.0, 0.17, 0.0)
+	stele.add_child(plinth)
+
+	var slab := MeshInstance3D.new()
+	var slm := BoxMesh.new()
+	slm.size = Vector3(0.92, 2.25, 0.34)
+	slab.mesh = slm
+	slab.material_override = stone_mat
+	slab.position = Vector3(0.0, 1.45, 0.0)
+	stele.add_child(slab)
+
+	var rune_plate := MeshInstance3D.new()
+	var rpm := BoxMesh.new()
+	rpm.size = Vector3(0.48, 1.42, 0.05)
+	rune_plate.mesh = rpm
+	rune_plate.material_override = rune_mat
+	rune_plate.position = Vector3(0.0, 1.48, 0.18)
+	stele.add_child(rune_plate)
+
+	stele.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.5, 0.55), Color(0.24, 0.68, 0.56), 0.70, 4.0))
+
+
+func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
+	var gate := Node3D.new()
+	gate.name = node_name
+	gate.position = Vector3(pos.x, 0.0, pos.z)
+	add_child(gate)
+
+	var wood_mat := StandardMaterial3D.new()
+	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
+	if wtex != null:
+		wood_mat.albedo_texture = wtex
+	wood_mat.albedo_color = Color(0.26, 0.22, 0.24)
+	wood_mat.roughness = 0.98
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var glow_mat := StandardMaterial3D.new()
+	glow_mat.albedo_color = Color(col.r, col.g, col.b, 0.45)
+	glow_mat.emission_enabled = true
+	glow_mat.emission = col
+	glow_mat.emission_energy_multiplier = 1.35
+	glow_mat.roughness = 0.98
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.22, 2.25, 0.22)
+	var span_x := 3.55 if pos.z > 0.0 else 1.85
+	for px in [-span_x, span_x]:
+		var p := MeshInstance3D.new()
+		p.mesh = pm
+		p.material_override = wood_mat
+		p.position = Vector3(px, 1.125, 0.0)
+		gate.add_child(p)
+
+	var ring := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 1.05
+	rm.bottom_radius = 1.05
+	rm.height = 0.03
+	rm.radial_segments = 16
+	ring.mesh = rm
+	ring.material_override = glow_mat
+	ring.position = Vector3(0.0, 0.03, 0.0)
+	gate.add_child(ring)
+
+	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 2.2, 7.0))
+
+
+func _build_party_and_ghosts() -> void:
+	# 1. 4 Animated Heroes with behind-wall silhouette rim
+	var sil_shader := ResourceLoader.load("res://shaders/occluded_silhouette.gdshader") as Shader
+	var start_positions := [
+		Vector3(0.0, 0.0, 5.4),
+		Vector3(0.2, 0.0, 6.2),
+		Vector3(-0.2, 0.0, 6.8),
+		Vector3(0.4, 0.0, 7.1),
+	]
+	for i in range(HERO_IDS.size()):
+		var hid := HERO_IDS[i]
+		var holder := Node3D.new()
+		holder.name = "RoadHero_%s" % hid
+		holder.position = start_positions[i]
+		add_child(holder)
+
+		var actor := HD2DAnimatedActor.create_from_frames(
+			"res://assets/sprites/animated/%s_frames.tres" % hid,
+			HERO_PIXEL_SIZE
+		)
+		actor.name = "Sprite"
+		holder.add_child(actor)
+
+		var sil_mat: ShaderMaterial = null
+		var sil_quad: MeshInstance3D = null
+		if sil_shader != null:
+			var sp_tex := HD2DSceneHelpers.load_pixel_texture("res://assets/sprites/party/hero_%s.png" % hid)
+			if sp_tex != null:
+				sil_mat = ShaderMaterial.new()
+				sil_mat.shader = sil_shader
+				sil_mat.set_shader_parameter("sprite_tex", sp_tex)
+				sil_mat.set_shader_parameter("rim_color", Color(0.98, 0.76, 0.30, 0.78))
+				sil_mat.set_shader_parameter("rim_strength", 0.0)
+				sil_quad = MeshInstance3D.new()
+				var qm := QuadMesh.new()
+				qm.size = Vector2(1.75, 2.35)
+				sil_quad.mesh = qm
+				sil_quad.material_override = sil_mat
+				sil_quad.position = Vector3(0.0, 1.18, 0.0)
+				sil_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(sil_quad)
+
+		_heroes.append({
+			"id": hid,
+			"holder": holder,
+			"actor": actor,
+			"sil_mat": sil_mat,
+			"sil_quad": sil_quad,
+			"rim_strength": 0.0,
+		})
+
+	_trail_points.clear()
+	for k in range(36):
+		_trail_points.append(Vector3(0.0, 0.0, 5.4 + float(k) * 0.12))
+
+	# 2. 2 Visible Animated Roaming Ghosts (HD2DAnimatedActor inherits AnimatedSprite3D -> SpriteBase3D)
+	var ghost_specs := [
+		{
+			"id": "paper_wisp",
+			"name_zh": "纸人灯魅",
+			"name_en": "Paper-Doll Lantern Wisp",
+			"frames": "res://assets/sprites/animated/paper_wisp_frames.tres",
+			"px_size": 0.0078,
+			"home": Vector3(3.4, 0.0, 1.8),
+			"waypoints": [Vector3(3.4, 0.0, 1.8), Vector3(1.8, 0.0, 3.0), Vector3(4.2, 0.0, 3.2)],
+			"glow": Color(0.32, 0.94, 0.76),
+			"detect_r": 4.3,
+		},
+		{
+			"id": "grave_specter",
+			"name_zh": "荒坟鬼卒",
+			"name_en": "Graveyard Specter",
+			"frames": "res://assets/sprites/animated/grave_specter_frames.tres",
+			"px_size": 0.0080,
+			"home": Vector3(-2.6, 0.0, -3.2),
+			"waypoints": [Vector3(-2.6, 0.0, -3.2), Vector3(1.4, 0.0, -3.8), Vector3(-1.2, 0.0, -5.2)],
+			"glow": Color(0.92, 0.34, 0.28),
+			"detect_r": 4.5,
+		},
+	]
+
+	for spec in ghost_specs:
+		var gid: String = spec["id"]
+		var root := Node3D.new()
+		root.name = "RoamingGhost_%s" % gid
+		root.position = spec["home"]
+		add_child(root)
+
+		var sprite_actor: SpriteBase3D = HD2DAnimatedActor.create_from_frames(spec["frames"], float(spec["px_size"]))
+		sprite_actor.name = "GhostSprite"
+		root.add_child(sprite_actor)
+
+		# Restrained spectral rim light offset slightly behind sprite (prevents pale sprite ACES washout!)
+		var light_energy := 0.55 if gid == "paper_wisp" else 1.15
+		var glight := HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.4, -0.55), spec["glow"], light_energy, 4.4)
+		root.add_child(glight)
+
+		# 3D '!' Telegraph Label (visible during 0.55s alert window!)
+		var alert_lbl := Label3D.new()
+		alert_lbl.name = "TelegraphBang"
+		alert_lbl.text = "!"
+		alert_lbl.pixel_size = 0.0115
+		alert_lbl.font_size = 64
+		alert_lbl.modulate = Color(1.0, 0.26, 0.22)
+		alert_lbl.outline_modulate = Color(1.0, 0.90, 0.44)
+		alert_lbl.outline_size = 10
+		alert_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		alert_lbl.no_depth_test = true
+		alert_lbl.position = Vector3(0.0, 3.05, 0.0)
+		alert_lbl.visible = false
+		root.add_child(alert_lbl)
+
+		var defeated := _defeated_ids.has(gid)
+		root.visible = not defeated
+
+		_ghosts.append({
+			"id": gid,
+			"root": root,
+			"actor": sprite_actor,
+			"alert_lbl": alert_lbl,
+			"home": spec["home"],
+			"waypoints": spec["waypoints"],
+			"wp_idx": 0,
+			"detect_r": float(spec["detect_r"]),
+			"state": "defeated" if defeated else "patrol",
+			"alert_timer": 0.0,
+			"triggered": false,
+			"bob_phase": 0.0 if gid == "paper_wisp" else 2.1,
+		})
+
+
+func mark_enemy_defeated(enemy_id: String) -> void:
+	_defeated_ids[enemy_id] = true
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "defeated_road_enemies" in gs:
+		var arr = gs.get("defeated_road_enemies")
+		if typeof(arr) == TYPE_ARRAY and not arr.has(enemy_id):
+			arr.append(enemy_id)
+	for g in _ghosts:
+		if str(g["id"]) == enemy_id:
+			g["state"] = "defeated"
+			g["triggered"] = true
+			var root: Node3D = g["root"]
+			if is_instance_valid(root):
+				root.visible = false
+	_refresh_quest_banner()
+
+
+func _setup_camera() -> void:
+	_camera_rig = HD2DCameraRig.new()
+	_camera_rig.name = "RoadCameraRig"
+	_camera_rig.target = _heroes[0]["holder"] as Node3D
+	_camera_rig.pitch_degrees = -29.0
+	_camera_rig.default_fov = 24.5
+	_camera_rig.distance = 23.5
+	_camera_rig.focus_height = 1.05
+	_camera_rig.follow_bounds = Rect2(-5.5, -5.8, 11.0, 11.8)
+	add_child(_camera_rig)
+
+
+func _make_hud_panel(bg_alpha: float = 0.84, border_col: Color = Color(0.84, 0.66, 0.36, 0.88), margin: int = 12) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.08, 0.13, bg_alpha)
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(margin)
+	pc.add_theme_stylebox_override("panel", sb)
+	return pc
+
+
+func _build_hud_and_dialogue_ui() -> void:
+	_hud_layer.name = "RoadHUDLayer"
+	_hud_layer.layer = 12
+	add_child(_hud_layer)
+
+	_hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(_hud_root)
+
+	_zone_panel = _make_hud_panel(0.84, Color(0.42, 0.82, 0.68, 0.86), 10)
+	_zone_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_zone_panel.offset_left = 28
+	_zone_panel.offset_top = 20
+	_zone_panel.offset_right = 420
+	_zone_panel.offset_bottom = 82
+	var zv := VBoxContainer.new()
+	zv.add_theme_constant_override("separation", 2)
+	_zone_title_lbl.add_theme_font_size_override("font_size", 21)
+	_zone_title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.48))
+	zv.add_child(_zone_title_lbl)
+	_zone_sub_lbl.add_theme_font_size_override("font_size", 15)
+	_zone_sub_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.86))
+	zv.add_child(_zone_sub_lbl)
+	_zone_panel.add_child(zv)
+	_hud_root.add_child(_zone_panel)
+
+	_prompt_panel = _make_hud_panel(0.92, Color(0.96, 0.72, 0.34, 0.95), 12)
+	_prompt_panel.anchor_left = 0.5
+	_prompt_panel.anchor_right = 0.5
+	_prompt_panel.anchor_top = 1.0
+	_prompt_panel.anchor_bottom = 1.0
+	_prompt_panel.offset_left = -290
+	_prompt_panel.offset_right = 290
+	_prompt_panel.offset_top = -126
+	_prompt_panel.offset_bottom = -70
+	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_lbl.add_theme_font_size_override("font_size", 21)
+	_prompt_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.54))
+	_prompt_panel.add_child(_prompt_lbl)
+	_prompt_panel.visible = false
+	_hud_root.add_child(_prompt_panel)
+
+	_toast_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_toast_lbl.offset_top = -176
+	_toast_lbl.offset_bottom = -138
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.add_theme_font_size_override("font_size", 22)
+	_toast_lbl.add_theme_color_override("font_color", Color(0.42, 0.96, 0.80))
+	_toast_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08))
+	_toast_lbl.add_theme_constant_override("outline_size", 5)
+	_hud_root.add_child(_toast_lbl)
+
+	_controls_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_controls_lbl.offset_top = -48
+	_controls_lbl.offset_bottom = -14
+	_controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_controls_lbl.add_theme_font_size_override("font_size", 16)
+	_controls_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.74))
+	_controls_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08))
+	_controls_lbl.add_theme_constant_override("outline_size", 4)
+	_hud_root.add_child(_controls_lbl)
+
+	_dialogue_ui = RPGDialogueShopUI.new()
+	_dialogue_ui.name = "RoadDialogueUI"
+	add_child(_dialogue_ui)
+
+
+func set_exploration_hud_visible(vis: bool) -> void:
+	_hud_visible = vis
+	_hud_layer.visible = vis
+	if is_instance_valid(_dialogue_ui):
+		if vis:
+			_refresh_quest_banner()
+		else:
+			_dialogue_ui.update_quest_banner("", -1)
+
+
+func refresh_ui() -> void:
+	_zone_title_lbl.text = _t("◆ 荒郊破庙古道", "◆ Desolate Temple Road")
+	_zone_sub_lbl.text = _t("阴雾绕石桥 · 北行直抵书斋驱魔院", "Misty Stone Bridge · North to Exorcism Courtyard")
+	_controls_lbl.text = _t(
+		"WASD 移动   ·   E 火盆夜话/宝箱/古碑/出入关卡   ·   Tab 队伍   ·   避开或迎战巡游孤魂",
+		"WASD Move   ·   E Brazier/Chest/Stele/Gates   ·   Tab Party   ·   Evade or Fight Roaming Ghosts"
+	)
+	_refresh_quest_banner()
+	_update_interact_prompt()
+
+
+func _refresh_quest_banner() -> void:
+	if not is_instance_valid(_dialogue_ui) or not _hud_visible:
+		return
+	var remaining := 0
+	for g in _ghosts:
+		if str(g["state"]) != "defeated":
+			remaining += 1
+	var step_txt := _t(
+		"★ 穿越破庙古道（余灵 %d）· 步入北门书斋驱魔院" % remaining,
+		"★ Cross Desolate Temple Road (%d Spirits) · Enter North Gate" % remaining
+	)
+	_dialogue_ui.update_quest_banner(step_txt, _get_gold())
+
+
+func _show_toast(msg: String) -> void:
+	_toast_lbl.text = msg
+	_toast_timer = 3.0
+
+
+func _detect_surface(pos: Vector3) -> String:
+	if absf(pos.z + 0.3) < 1.85 and absf(pos.x) < 1.9:
+		return "wood"
+	if absf(pos.z + 0.3) < 2.2:
+		return "water"
+	if absf(pos.x) > 5.2:
+		return "grass"
+	return "stone"
+
+
+func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
+	var p := Vector3(clampf(candidate.x, -6.2, 6.2), 0.0, clampf(candidate.z, -7.8, 7.6))
+
+	# Stream water barrier except across the arched bridge (x in [-1.65, 1.65])
+	var in_stream_z := (p.z > -1.95 and p.z < 1.35)
+	var on_bridge_x := (absf(p.x) <= 1.65)
+	if in_stream_z and not on_bridge_x:
+		if absf(prev_pos.z - 1.35) < absf(prev_pos.z - (-1.95)):
+			p.z = 1.35
+		else:
+			p.z = -1.95
+
+	# Keep slight clearance around solid props (brazier, chest, stele)
+	for obs in [[BRAZIER_POS, 0.95], [CHEST_POS, 0.85], [STELE_POS, 0.85]]:
+		var opos: Vector3 = obs[0]
+		var rad: float = float(obs[1])
+		var dvec := Vector2(p.x - opos.x, p.z - opos.z)
+		var d := dvec.length()
+		if d < rad and d > 0.001:
+			var push := dvec.normalized() * rad
+			p.x = opos.x + push.x
+			p.z = opos.z + push.y
+
+	if in_stream_z and on_bridge_x:
+		var u := 1.0 - clampf(absf(p.z + 0.3) / 1.75, 0.0, 1.0)
+		p.y = 0.28 * sin(u * PI * 0.5)
+	else:
+		p.y = 0.0
+	return p
+
+
+func _update_interact_prompt() -> void:
+	if _heroes.is_empty():
+		return
+	var lp: Vector3 = (_heroes[0]["holder"] as Node3D).position
+	var best_id := ""
+	var best_dist := 999.0
+
+	var checks := [
+		["brazier", BRAZIER_POS, 2.25],
+		["stele", STELE_POS, 2.20],
+		["south_gate", SOUTH_GATE_POS, 2.20],
+		["north_gate", NORTH_GATE_POS, 2.25],
+	]
+	if not _chest_opened:
+		checks.append(["chest", CHEST_POS, 2.05])
+
+	for chk in checks:
+		var cid: String = chk[0]
+		var cpos: Vector3 = chk[1]
+		var rad: float = float(chk[2])
+		var d := Vector2(lp.x - cpos.x, lp.z - cpos.z).length()
+		if d <= rad and d < best_dist:
+			best_dist = d
+			best_id = cid
+
+	_active_interactable = best_id
+	if best_id.is_empty() or not _hud_visible or (is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()):
+		_prompt_panel.visible = false
+		return
+
+	_prompt_panel.visible = true
+	match best_id:
+		"brazier":
+			_prompt_lbl.text = _t("[E] 镇邪火盆 · 夜话回满 HP/SP", "[E] Daoist Brazier · Night Banter & Full Heal")
+		"chest":
+			_prompt_lbl.text = _t("[E] 开启供奉铁木匣", "[E] Open Iron-Strapped Offering Chest")
+		"stele":
+			_prompt_lbl.text = _t("[E] 观摩镇魔古碑", "[E] Inspect Ancient Exorcism Stele")
+		"south_gate":
+			_prompt_lbl.text = _t("[E] 返回太原暮市", "[E] Return to Taiyuan Market")
+		"north_gate":
+			_prompt_lbl.text = _t("[E] 步入书斋驱魔院", "[E] Enter Exorcism Courtyard")
+
+
+func _full_heal_party() -> void:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs == null:
+		return
+	if gs.has_method("full_heal_party"):
+		gs.call("full_heal_party")
+	elif "party" in gs:
+		var party_arr = gs.get("party")
+		if typeof(party_arr) == TYPE_ARRAY:
+			for m in party_arr:
+				if typeof(m) == TYPE_DICTIONARY:
+					m["hp"] = int(m.get("max_hp", 100))
+					m["sp"] = int(m.get("max_sp", 40))
+	if gs.has_method("save_game"):
+		gs.call("save_game")
+
+
+func _open_offering_chest() -> void:
+	if _chest_opened:
+		return
+	_chest_opened = true
+	if is_instance_valid(_chest_lid):
+		var tw := create_tween()
+		tw.tween_property(_chest_lid, "rotation_degrees:x", -76.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(_chest_light):
+		_chest_light.light_energy = 0.25
+
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null:
+		if "gold" in gs:
+			gs.set("gold", int(gs.get("gold")) + 90)
+		if "inventory" in gs and typeof(gs.get("inventory")) == TYPE_DICTIONARY:
+			var inv: Dictionary = gs.get("inventory")
+			inv["anshen_soup"] = int(inv.get("anshen_soup", 0)) + 1
+		if "road_chest_opened" in gs:
+			gs.set("road_chest_opened", true)
+		if gs.has_method("set_flag"):
+			gs.call("set_flag", "road_offering_chest_opened", true)
+		gs.set_meta("road_offering_chest_opened", true)
+		if gs.has_method("save_game"):
+			gs.call("save_game")
+
+	if AudioSynth != null:
+		AudioSynth.play_boost_chime(2)
+	_refresh_quest_banner()
+	_update_interact_prompt()
+	_show_toast(_t("★ 获得 90 文与【安神汤】×1！", "★ Obtained 90 Coins & Calming Soup x1!"))
+
+
+func _trigger_interaction() -> void:
+	if _active_interactable.is_empty():
+		return
+	match _active_interactable:
+		"brazier":
+			_full_heal_party()
+			if AudioSynth != null:
+				AudioSynth.play_boost_chime(2)
+			_show_toast(_t("◆ 镇邪火盆暖意融融，全队 HP/SP 已回满！", "◆ The Daoist Brazier warms the night — Party HP/SP restored!"))
+			brazier_banter_requested.emit()
+		"chest":
+			_open_offering_chest()
+		"stele":
+			_dialogue_ui.open_dialogue(
+				"镇魔古碑铭文",
+				"Ancient Exorcism Stele",
+				[
+					"『太原古道，阴雨易聚画皮妖氛。妖以朱笔绘人皮，昼媚而夜狰。』",
+					"『唯有赤火、圣光、剑罡与天雷可破其护盾；待铁冠拂尘落印，真身青面夜叉必现，切忌掉以轻心！』"
+				],
+				[
+					"'Along the rainy Taiyuan temple road gathers the Painted Skin miasma — fair by candlelight, monstrous by night.'",
+					"'Fire, Light, Sword, and Lightning shatter its guard. Beware when its painted guise tears to reveal the Azure-Fanged Yaksha!'"
+				],
+				false,
+				"iron_daoist"
+			)
+		"south_gate":
+			if AudioSynth != null:
+				AudioSynth.play_ui_tick()
+			return_to_market.emit()
+		"north_gate":
+			if AudioSynth != null:
+				AudioSynth.play_boost_chime(1)
+			enter_boss_courtyard.emit()
+			enter_boss_sanctum.emit()
+
+
+func setup_capture_pose() -> void:
+	## Cleanly frames all 4 heroes + glowing Daoist brazier + floating Paper-Doll Lantern Wisp & Grave Specter with zero overlap!
+	_capture_frozen = true
+
+	var hero_poses := [
+		Vector3(-1.75, 0.0, 4.15),
+		Vector3(-0.35, 0.0, 4.45),
+		Vector3(1.05, 0.0, 4.55),
+		Vector3(2.45, 0.0, 4.25),
+	]
+	for i in range(mini(_heroes.size(), hero_poses.size())):
+		var holder: Node3D = _heroes[i]["holder"]
+		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
+		holder.position = hero_poses[i]
+		actor.flip_h = false
+		actor.play_state("idle")
+
+	for g in _ghosts:
+		var root: Node3D = g["root"]
+		var alert_lbl: Label3D = g["alert_lbl"]
+		if not is_instance_valid(root):
+			continue
+		root.visible = true
+		if is_instance_valid(alert_lbl):
+			alert_lbl.visible = false
+		if str(g["id"]) == "paper_wisp":
+			root.position = Vector3(3.55, 0.14, 1.35)
+		else:
+			root.position = Vector3(-2.85, 0.16, -1.65)
+
+	if is_instance_valid(_camera_rig):
+		_camera_rig.target = null
+		_camera_rig.global_position = Vector3(0.1, 1.05, 1.65)
+		_camera_rig.snap_to_target()
+	_update_interact_prompt()
+
+
+func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool) -> void:
+	for g in _ghosts:
+		var state: String = str(g["state"])
+		if state == "defeated":
+			continue
+		var root: Node3D = g["root"]
+		var actor: HD2DAnimatedActor = g["actor"] as HD2DAnimatedActor
+		var alert_lbl: Label3D = g["alert_lbl"]
+		if not is_instance_valid(root):
+			continue
+
+		# Subtle ghostly levitation bob
+		var bob := 0.14 + sin(_elapsed * 2.8 + float(g["bob_phase"])) * 0.08
+		root.position.y = bob
+
+		if _capture_frozen or not can_trigger:
+			if actor != null:
+				actor.play_state("idle")
+			continue
+
+		var to_player := Vector2(leader_pos.x - root.position.x, leader_pos.z - root.position.z)
+		var dist_player := to_player.length()
+		var detect_r: float = float(g["detect_r"])
+
+		match state:
+			"patrol":
+				if is_instance_valid(alert_lbl):
+					alert_lbl.visible = false
+				var wps: Array = g["waypoints"]
+				var wp_idx: int = int(g["wp_idx"])
+				var target_wp: Vector3 = wps[wp_idx]
+				var to_wp := Vector2(target_wp.x - root.position.x, target_wp.z - root.position.z)
+				if to_wp.length() < 0.25:
+					g["wp_idx"] = (wp_idx + 1) % wps.size()
+				else:
+					var dir := to_wp.normalized()
+					root.position.x += dir.x * 1.55 * delta
+					root.position.z += dir.y * 1.55 * delta
+					if actor != null:
+						actor.flip_h = dir.x < 0.0
+						actor.play_state("walk")
+
+				# Millington perception check -> enter 0.55s '!' telegraph!
+				if dist_player <= detect_r:
+					g["state"] = "alert"
+					g["alert_timer"] = GHOST_TELEGRAPH_DURATION
+					if is_instance_valid(alert_lbl):
+						alert_lbl.visible = true
+					if actor != null:
+						actor.flip_h = to_player.x < 0.0
+						actor.play_state("idle")
+					if AudioSynth != null:
+						AudioSynth.play_ui_tick()
+
+			"alert":
+				var rem: float = float(g["alert_timer"]) - delta
+				g["alert_timer"] = rem
+				if is_instance_valid(alert_lbl):
+					alert_lbl.visible = true
+					alert_lbl.position.y = 3.05 + sin(_elapsed * 24.0) * 0.08
+				if actor != null:
+					actor.flip_h = to_player.x < 0.0
+				if rem <= 0.0:
+					if is_instance_valid(alert_lbl):
+						alert_lbl.visible = false
+					if dist_player <= 1.48 and not bool(g["triggered"]):
+						g["triggered"] = true
+						g["state"] = "engaged"
+						if AudioSynth != null:
+							AudioSynth.play_hit_or_break(false, true)
+						encounter_triggered.emit(str(g["id"]))
+					else:
+						g["state"] = "chase"
+
+			"chase":
+				if is_instance_valid(alert_lbl):
+					alert_lbl.visible = false
+				var home_pos: Vector3 = g["home"]
+				var dist_home := Vector2(root.position.x - home_pos.x, root.position.z - home_pos.z).length()
+				if dist_player > detect_r * 1.55 or dist_home > 6.4:
+					g["state"] = "patrol"
+				else:
+					var cdir := to_player.normalized()
+					root.position.x += cdir.x * 3.55 * delta
+					root.position.z += cdir.y * 3.55 * delta
+					if actor != null:
+						actor.flip_h = cdir.x < 0.0
+						actor.play_state("walk")
+					if dist_player <= 1.38 and not bool(g["triggered"]):
+						g["triggered"] = true
+						g["state"] = "engaged"
+						if AudioSynth != null:
+							AudioSynth.play_hit_or_break(false, true)
+						encounter_triggered.emit(str(g["id"]))
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _portal_cooldown > 0.0:
+		_portal_cooldown = maxf(0.0, _portal_cooldown - delta)
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(0.0, _toast_timer - delta)
+		if _toast_timer <= 0.0:
+			_toast_lbl.text = ""
+
+	if _heroes.is_empty():
+		return
+
+	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
+	var can_move := (not _capture_frozen) and _hud_visible and (not modal_open) and (get_tree() == null or not get_tree().paused)
+
+	var leader_holder: Node3D = _heroes[0]["holder"]
+	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
+
+	var move_vec := Vector2.ZERO
+	if can_move:
+		move_vec = Vector2(
+			Input.get_axis("move_left", "move_right"),
+			Input.get_axis("move_up", "move_down")
+		)
+	if move_vec.length() > 1.0:
+		move_vec = move_vec.normalized()
+
+	if move_vec.length() > 0.12:
+		var prev_pos := leader_holder.position
+		var next_pos := _clamp_walkable_position(
+			prev_pos + Vector3(move_vec.x, 0.0, move_vec.y) * MOVE_SPEED * delta,
+			prev_pos
+		)
+		var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
+		leader_holder.position = next_pos
+		if absf(move_vec.x) > 0.08:
+			leader_actor.flip_h = move_vec.x < 0.0
+		leader_actor.play_state("walk")
+
+		if step_delta > 0.001:
+			_trail_points.push_front(next_pos)
+			if _trail_points.size() > 180:
+				_trail_points.resize(180)
+			_step_dist_accum += step_delta
+			if _step_dist_accum >= STEP_DIST_INTERVAL:
+				_step_dist_accum = 0.0
+				var surf := _detect_surface(next_pos)
+				if AudioSynth != null:
+					AudioSynth.play_footstep(surf)
+				if is_instance_valid(_atmo):
+					_atmo.spawn_step_dust(next_pos, surf)
+	else:
+		leader_actor.play_state("idle")
+
+	if not _capture_frozen:
+		for idx in range(1, _heroes.size()):
+			var desired_pos := _sample_trail_at_distance(FOLLOW_STAGGER_M * float(idx))
+			var h_holder: Node3D = _heroes[idx]["holder"]
+			var h_actor: HD2DAnimatedActor = _heroes[idx]["actor"]
+			var prev_h := h_holder.position
+			h_holder.position = prev_h.lerp(desired_pos, 1.0 - exp(-9.5 * delta))
+			var h_vel := h_holder.position - prev_h
+			var h_spd := Vector2(h_vel.x, h_vel.z).length() / maxf(delta, 0.001)
+			if h_spd > 0.45:
+				h_actor.play_state("walk")
+				if absf(h_vel.x) > 0.003:
+					h_actor.flip_h = h_vel.x < 0.0
+			else:
+				h_actor.play_state("idle")
+
+	_update_roaming_ghosts(delta, leader_holder.position, can_move)
+
+	# Gate walk-in transitions
+	if can_move and _portal_cooldown <= 0.0:
+		var lp := leader_holder.position
+		if Vector2(lp.x - SOUTH_GATE_POS.x, lp.z - SOUTH_GATE_POS.z).length() < 1.15 and move_vec.y > 0.2:
+			_portal_cooldown = 1.0
+			if AudioSynth != null:
+				AudioSynth.play_ui_tick()
+			return_to_market.emit()
+		elif Vector2(lp.x - NORTH_GATE_POS.x, lp.z - NORTH_GATE_POS.z).length() < 1.15 and move_vec.y < -0.2:
+			_portal_cooldown = 1.0
+			if AudioSynth != null:
+				AudioSynth.play_boost_chime(1)
+			enter_boss_courtyard.emit()
+			enter_boss_sanctum.emit()
+
+	_update_interact_prompt()
+
+
+func _sample_trail_at_distance(dist_m: float) -> Vector3:
+	if _trail_points.is_empty():
+		return Vector3.ZERO
+	var acc := 0.0
+	for i in range(_trail_points.size() - 1):
+		var a := _trail_points[i]
+		var b := _trail_points[i + 1]
+		var seg := Vector2(b.x - a.x, b.z - a.z).length()
+		if acc + seg >= dist_m and seg > 0.0001:
+			var t := (dist_m - acc) / seg
+			return a.lerp(b, t)
+		acc += seg
+	return _trail_points[_trail_points.size() - 1]
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _hud_visible:
+		return
+	if is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open():
+		return
+
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		if not kev.pressed or kev.echo:
+			return
+		match kev.keycode:
+			KEY_E, KEY_ENTER, KEY_KP_ENTER:
+				if not _active_interactable.is_empty():
+					get_viewport().set_input_as_handled()
+					_trigger_interaction()
+					return
+	elif event.is_action_pressed("interact"):
+		if not _active_interactable.is_empty():
+			get_viewport().set_input_as_handled()
+			_trigger_interaction()
+			return

@@ -1,0 +1,11 @@
+godot_project/.godot/
+godot_project/export_presets.cfg
+dist/
+audit/*.json
+audit/*_r1*.png
+audit/V67_TRIANGULATION_REPORT_R1.md
+*.translation
+*.import~
+.DS_Store
+__pycache__/
+*.pyc

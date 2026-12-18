@@ -1,0 +1,16 @@
+{
+  "schema": "ludus.space_time_lock.v2",
+  "genre": "jrpg_hd2d",
+  "style_track": "hd2d_3d_pixel_diorama",
+  "camera": {
+    "pitch_degrees": -29.0,
+    "fov_degrees": 24.5,
+    "dof_bokeh": true
+  },
+  "zones": [
+    "title_taiyuan_rain",
+    "taiyuan_dusk_market",
+    "desolate_temple_road",
+    "exorcism_courtyard_battle"
+  ]
+}

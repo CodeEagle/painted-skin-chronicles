@@ -1,0 +1,377 @@
+{
+  "schema": "ludus.hd2d_spriteframes.v1",
+  "actor_name": "wang_sheng",
+  "res_prefix": "res://assets/sprites/animated",
+  "sheet_res_path": "res://assets/sprites/animated/wang_sheng_anim_sheet.png",
+  "tres_res_path": "res://assets/sprites/animated/wang_sheng_frames.tres",
+  "facing": "right",
+  "source_crop_bbox": {
+    "x0": 2,
+    "y0": 2,
+    "x1": 223,
+    "y1": 253,
+    "w": 222,
+    "h": 252
+  },
+  "anatomy": {
+    "src_w": 222,
+    "src_h": 252,
+    "neck_frac": 0.2976,
+    "waist_frac": 0.6576,
+    "torso_cx": 117.0,
+    "head_cx": 120.0,
+    "foot_span_mid_x": 116.5,
+    "auto_facing": 1
+  },
+  "cell_width": 372,
+  "cell_height": 312,
+  "pad_bottom_px": 5,
+  "anchor_x": 186.0,
+  "ground_y": 306,
+  "sheet_width": 2232,
+  "sheet_height": 1872,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 4,
+      "fps": 5.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 0,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 0,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1116,
+          "y": 0,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    },
+    "walk": {
+      "row": 1,
+      "frames": 6,
+      "fps": 9.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1116,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1488,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1860,
+          "y": 312,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    },
+    "attack": {
+      "row": 2,
+      "frames": 5,
+      "fps": 12.0,
+      "loop": false,
+      "grounded": false,
+      "regions": [
+        {
+          "x": 0,
+          "y": 624,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 624,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 624,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1116,
+          "y": 624,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1488,
+          "y": 624,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    },
+    "cast": {
+      "row": 3,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": false,
+      "grounded": false,
+      "regions": [
+        {
+          "x": 0,
+          "y": 936,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 936,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 936,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1116,
+          "y": 936,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    },
+    "hurt": {
+      "row": 4,
+      "frames": 3,
+      "fps": 10.0,
+      "loop": false,
+      "grounded": false,
+      "regions": [
+        {
+          "x": 0,
+          "y": 1248,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 1248,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 1248,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    },
+    "victory": {
+      "row": 5,
+      "frames": 4,
+      "fps": 7.0,
+      "loop": true,
+      "grounded": false,
+      "regions": [
+        {
+          "x": 0,
+          "y": 1560,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 372,
+          "y": 1560,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 744,
+          "y": 1560,
+          "w": 372,
+          "h": 312
+        },
+        {
+          "x": 1116,
+          "y": 1560,
+          "w": 372,
+          "h": 312
+        }
+      ]
+    }
+  },
+  "qc": {
+    "ref_foot_x": 189.5,
+    "ref_foot_y1": 306,
+    "ground_y": 306,
+    "grounded_max_foot_drift_px": 0.0,
+    "per_animation": {
+      "idle": {
+        "frames": 4,
+        "fps": 5.0,
+        "loop": true,
+        "grounded": true,
+        "foot_x_per_frame": [
+          189.5,
+          189.5,
+          189.5,
+          189.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          306,
+          306,
+          306
+        ],
+        "max_foot_drift_px": 0.0,
+        "mean_frame_delta_pct": 48.12
+      },
+      "walk": {
+        "frames": 6,
+        "fps": 9.0,
+        "loop": true,
+        "grounded": true,
+        "foot_x_per_frame": [
+          189.5,
+          189.5,
+          189.5,
+          189.5,
+          189.5,
+          189.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          306,
+          306,
+          306,
+          306,
+          306
+        ],
+        "max_foot_drift_px": 0.0,
+        "mean_frame_delta_pct": 87.18
+      },
+      "attack": {
+        "frames": 5,
+        "fps": 12.0,
+        "loop": false,
+        "grounded": false,
+        "foot_x_per_frame": [
+          177.5,
+          211.5,
+          219.5,
+          201.5,
+          189.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          306,
+          306,
+          306,
+          306
+        ],
+        "max_foot_drift_px": 30.0,
+        "mean_frame_delta_pct": 99.97
+      },
+      "cast": {
+        "frames": 4,
+        "fps": 8.0,
+        "loop": false,
+        "grounded": false,
+        "foot_x_per_frame": [
+          189.5,
+          189.5,
+          189.5,
+          189.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          301,
+          295,
+          305
+        ],
+        "max_foot_drift_px": 11.0,
+        "mean_frame_delta_pct": 99.99
+      },
+      "hurt": {
+        "frames": 3,
+        "fps": 10.0,
+        "loop": false,
+        "grounded": false,
+        "foot_x_per_frame": [
+          173.5,
+          165.5,
+          181.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          306,
+          306
+        ],
+        "max_foot_drift_px": 24.0,
+        "mean_frame_delta_pct": 100.0
+      },
+      "victory": {
+        "frames": 4,
+        "fps": 7.0,
+        "loop": true,
+        "grounded": false,
+        "foot_x_per_frame": [
+          189.5,
+          189.5,
+          189.5,
+          189.5
+        ],
+        "foot_y1_per_frame": [
+          306,
+          286,
+          306,
+          306
+        ],
+        "max_foot_drift_px": 20.0,
+        "mean_frame_delta_pct": 88.83
+      }
+    }
+  }
+}

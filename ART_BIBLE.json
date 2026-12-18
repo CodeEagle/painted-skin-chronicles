@@ -1,0 +1,25 @@
+{
+  "title": "画皮·太原诡夜 / Painted Skin: Taiyuan Nocturne",
+  "style_track": "hd2d_3d_pixel_diorama",
+  "archetype": "hd2d_octopath_diorama",
+  "palette_scheme": "gurney_moody_triad_ming_gothic",
+  "palette_60_30_10": {
+    "dominant_60": ["#1D232C", "#2B323D", "#3B424E"],
+    "secondary_30": ["#473228", "#252A36", "#54483D"],
+    "accent_10": ["#D95338", "#F2A74B", "#46E6B4"]
+  },
+  "colors": {
+    "bg_primary": "#131A26",
+    "bg_secondary": "#1E2A3A",
+    "surface_stone": "#3B424E",
+    "lantern_vermilion": "#D95338",
+    "candle_amber": "#F2A74B",
+    "ghost_emerald": "#46E6B4",
+    "cinnabar_seal": "#E84033",
+    "ink_shadow": "#0C111C"
+  },
+  "typography": {
+    "primary_font": "res://assets/fonts/ui_cjk.ttf",
+    "license": "SIL OFL 1.1 (LXGW ZhenKai GB)"
+  }
+}
