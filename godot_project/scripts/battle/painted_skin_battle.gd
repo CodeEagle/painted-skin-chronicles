@@ -45,6 +45,9 @@ var boss_sprite: Sprite3D = null
 
 var _perimeter_braziers: Array[OmniLight3D] = []
 var _boss_aura_light: OmniLight3D = null
+var _boss_beam: MeshInstance3D = null
+var _hero_beam: MeshInstance3D = null
+var _gate_beam: MeshInstance3D = null
 
 var boss_hp: int = 2400
 var boss_max_hp: int = 2400
@@ -72,8 +75,16 @@ var _hitstop_timer: float = 0.0
 var _shards: Array[Dictionary] = []
 
 var _hud := CanvasLayer.new()
+var _timeline_row := HBoxContainer.new()
 var _timeline_lbl := Label.new()
 var _boss_lbl := Label.new()
+var _boss_world_badge: PanelContainer = null
+var _boss_shield_panel: PanelContainer = null
+var _boss_shield_lbl := Label.new()
+var _boss_weak_row := HBoxContainer.new()
+var _boss_hp_fill := ColorRect.new()
+var _boss_hp_bg := ColorRect.new()
+var _portrait_cache: Dictionary = {}
 var _party_lbl := Label.new()
 var _cmd_header_lbl := Label.new()
 var _cmd_vbox := VBoxContainer.new()
@@ -206,6 +217,55 @@ func _build_sanctum_stage() -> void:
 	var arena := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_boss_sanctum.glb", Vector3.ONE)
 	add_child(arena)
 
+	# Distant moonlit mountain & pagoda panorama anchoring the ruined temple horizon
+	var horizon := HD2DSceneHelpers.spawn_horizon_backdrop(
+		"res://assets/textures/hd2d/bg_night_horizon.png",
+		Vector3(0.0, 8.0, -24.0),
+		Vector2(54.0, 28.0)
+	)
+	add_child(horizon)
+
+	# 2 sculpted stone lanterns flanking the rear courtyard edges
+	for lantern_pos in [Vector3(-7.4, 0.0, -5.2), Vector3(7.4, 0.0, -5.2)]:
+		var lantern := HD2DSceneHelpers.load_glb_matte(
+			"res://assets/models/hd2d_stone_lantern_prop.glb",
+			Vector3.ONE
+		)
+		lantern.position = lantern_pos
+		add_child(lantern)
+
+	# 3 dramatic diagonal Octopath Volumetric Light Shafts (Boss, Heroes, Ruined Temple Gate)
+	var boss_beam_col := Color(1.0, 0.54, 0.26, 0.14) if is_boss_fight else Color(0.22, 0.96, 0.68, 0.16)
+	_boss_beam = HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(-3.8, 3.8, -1.0),
+		boss_beam_col,
+		0.40,
+		2.8,
+		7.2,
+		Vector3(12.0, 0.0, -18.0)
+	)
+	add_child(_boss_beam)
+
+	_hero_beam = HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(3.4, 3.8, 0.6),
+		Color(1.0, 0.78, 0.42, 0.13),
+		0.40,
+		2.9,
+		7.0,
+		Vector3(10.0, 0.0, 14.0)
+	)
+	add_child(_hero_beam)
+
+	_gate_beam = HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(0.0, 4.4, -7.8),
+		Color(0.58, 0.74, 0.98, 0.12),
+		0.55,
+		3.4,
+		8.2,
+		Vector3(14.0, 0.0, -10.0)
+	)
+	add_child(_gate_beam)
+
 	for k in range(10):
 		var ang := (float(k) / 10.0) * TAU + 0.2
 		var r := 12.2 if k % 2 == 0 else 14.5
@@ -214,7 +274,7 @@ func _build_sanctum_stage() -> void:
 		tr.position = Vector3(cos(ang) * r, -0.4, sin(ang) * r)
 		add_child(tr)
 
-	# 8 perimeter vermilion-crimson braziers (flip to eerie ghost-emerald in Phase 2!)
+	# 8 perimeter vermilion-crimson braziers + 2 foreground lantern glows (flip to ghost-emerald in Phase 2!)
 	_perimeter_braziers.clear()
 	for k in range(8):
 		var ang := (float(k) / 8.0) * TAU + 0.35
@@ -227,13 +287,24 @@ func _build_sanctum_stage() -> void:
 		add_child(brazier)
 		_perimeter_braziers.append(brazier)
 
-	# Boss sanctum aura light (vermilion-crimson for Painted Beauty -> ghost-emerald storm for Azure Yaksha)
+	for lantern_light_pos in [Vector3(-7.4, 2.2, -5.2), Vector3(7.4, 2.2, -5.2)]:
+		var l_glow := HD2DSceneHelpers.make_warm_lantern_light(
+			lantern_light_pos,
+			Color(1.0, 0.68, 0.32),
+			2.4,
+			8.0
+		)
+		add_child(l_glow)
+		_perimeter_braziers.append(l_glow)
+
+	# Boss sanctum aura light with real shadow casting!
 	var initial_aura := VERMILION_AURA_COLOR if is_boss_fight else GHOST_EMERALD_COLOR
 	_boss_aura_light = HD2DSceneHelpers.make_warm_lantern_light(
 		Vector3(-3.5, 2.7, -1.1),
 		initial_aura,
 		3.6,
-		10.5
+		10.5,
+		true
 	)
 	add_child(_boss_aura_light)
 
@@ -295,12 +366,109 @@ func _build_camera() -> void:
 func _make_rpg_panel() -> PanelContainer:
 	var pc := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.09, 0.14, 0.86)
-	sb.border_color = Color(0.84, 0.70, 0.42, 0.84)
+	sb.bg_color = Color(0.05, 0.065, 0.10, 0.90)
+	sb.border_color = Color(0.86, 0.70, 0.36, 0.92)
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(12)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sb.shadow_size = 5
 	pc.add_theme_stylebox_override("panel", sb)
+	return pc
+
+
+func _load_portrait_cached(portrait_id: String) -> Texture2D:
+	if _portrait_cache.has(portrait_id):
+		return _portrait_cache[portrait_id] as Texture2D
+	var path := StoryDirector.get_portrait_path(portrait_id)
+	if path.is_empty():
+		return null
+	var tex := ResourceLoader.load(path) as Texture2D
+	if tex != null:
+		_portrait_cache[portrait_id] = tex
+	return tex
+
+
+func _make_turn_portrait_slot(portrait_id: String, is_active: bool, is_boss_slot: bool) -> PanelContainer:
+	var frame := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	if is_boss_slot:
+		sb.bg_color = Color(0.06, 0.14, 0.12, 0.95) if boss_phase2 else Color(0.16, 0.06, 0.08, 0.95)
+		sb.border_color = Color(0.32, 0.96, 0.70, 0.98) if boss_phase2 else Color(0.94, 0.38, 0.36, 0.95)
+		sb.set_border_width_all(2)
+	elif is_active:
+		sb.bg_color = Color(0.22, 0.17, 0.08, 0.98)
+		sb.border_color = Color(1.0, 0.88, 0.38, 1.0)
+		sb.set_border_width_all(3)
+	else:
+		sb.bg_color = Color(0.05, 0.065, 0.10, 0.92)
+		sb.border_color = Color(0.62, 0.52, 0.32, 0.78)
+		sb.set_border_width_all(2)
+	sb.set_corner_radius_all(5)
+	sb.set_content_margin_all(3)
+	frame.add_theme_stylebox_override("panel", sb)
+
+	var tr := TextureRect.new()
+	tr.custom_minimum_size = Vector2(38, 38)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.texture = _load_portrait_cached(portrait_id)
+	if not is_active and not is_boss_slot:
+		tr.modulate = Color(0.76, 0.78, 0.84, 0.90)
+	frame.add_child(tr)
+	return frame
+
+
+func _get_weakness_pill_spec(wtype: String) -> Dictionary:
+	var low := wtype.to_lower()
+	match low:
+		"sword":
+			return {"zh": "剑", "en": "SWD", "bg": Color(0.22, 0.18, 0.10, 0.95), "fg": Color(0.98, 0.88, 0.58)}
+		"light":
+			return {"zh": "光", "en": "LGT", "bg": Color(0.28, 0.23, 0.07, 0.95), "fg": Color(1.0, 0.96, 0.62)}
+		"fire":
+			return {"zh": "火", "en": "FIR", "bg": Color(0.32, 0.10, 0.08, 0.95), "fg": Color(1.0, 0.66, 0.42)}
+		"frost":
+			return {"zh": "冰", "en": "ICE", "bg": Color(0.08, 0.22, 0.28, 0.95), "fg": Color(0.62, 0.95, 1.0)}
+		"spear":
+			return {"zh": "枪", "en": "SPR", "bg": Color(0.24, 0.16, 0.10, 0.95), "fg": Color(0.96, 0.80, 0.52)}
+		"staff":
+			return {"zh": "杖", "en": "STF", "bg": Color(0.20, 0.12, 0.26, 0.95), "fg": Color(0.90, 0.78, 1.0)}
+		_:
+			return {"zh": low.to_upper(), "en": low.to_upper(), "bg": Color(0.14, 0.16, 0.22, 0.95), "fg": Color(0.92, 0.92, 0.94)}
+
+
+func _make_weakness_pill(wtype: String, revealed: bool) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	var lbl := Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 15)
+
+	if revealed:
+		var spec := _get_weakness_pill_spec(wtype)
+		sb.bg_color = spec["bg"]
+		sb.border_color = (spec["fg"] as Color).lerp(Color(0.86, 0.70, 0.36), 0.35)
+		lbl.text = GameState.t(str(spec["zh"]), str(spec["en"]))
+		lbl.add_theme_color_override("font_color", spec["fg"])
+	else:
+		sb.bg_color = Color(0.08, 0.095, 0.14, 0.92)
+		sb.border_color = Color(0.56, 0.48, 0.32, 0.72)
+		lbl.text = "?"
+		lbl.add_theme_color_override("font_color", Color(0.76, 0.74, 0.66))
+
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_child(lbl)
 	return pc
 
 
@@ -329,29 +497,109 @@ func _build_battle_hud() -> void:
 
 	var tl_box := _make_rpg_panel()
 	tl_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tl_box.offset_left = 32
-	tl_box.offset_top = 24
-	_timeline_lbl.add_theme_font_size_override("font_size", 22)
-	_timeline_lbl.add_theme_color_override("font_color", Color(0.96, 0.92, 0.80))
-	tl_box.add_child(_timeline_lbl)
+	tl_box.offset_left = 28
+	tl_box.offset_top = 22
+	var tl_col := VBoxContainer.new()
+	tl_col.add_theme_constant_override("separation", 6)
+	tl_box.add_child(tl_col)
+
+	_timeline_row.add_theme_constant_override("separation", 8)
+	_timeline_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	tl_col.add_child(_timeline_row)
+
+	_timeline_lbl.add_theme_font_size_override("font_size", 16)
+	_timeline_lbl.add_theme_color_override("font_color", Color(0.96, 0.88, 0.68))
+	tl_col.add_child(_timeline_lbl)
 	root_ui.add_child(tl_box)
 
 	var p_box := _make_rpg_panel()
 	p_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	p_box.offset_left = -548
+	p_box.offset_left = -568
 	p_box.offset_right = -24
-	p_box.offset_top = 24
+	p_box.offset_top = 22
 	_party_lbl.add_theme_font_size_override("font_size", 18)
 	_party_lbl.add_theme_color_override("font_color", Color(0.94, 0.96, 0.98))
 	p_box.add_child(_party_lbl)
 	root_ui.add_child(p_box)
 
+	# Floating World-Space Projected Boss Shield Crest, Weakness Pills & HP Bar
+	_boss_world_badge = _make_rpg_panel()
+	_boss_world_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wb_sb := (_boss_world_badge.get_theme_stylebox("panel") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	wb_sb.set_content_margin_all(8)
+	wb_sb.content_margin_left = 10
+	wb_sb.content_margin_right = 10
+	_boss_world_badge.add_theme_stylebox_override("panel", wb_sb)
+
+	var wb_col := VBoxContainer.new()
+	wb_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wb_col.add_theme_constant_override("separation", 6)
+	_boss_world_badge.add_child(wb_col)
+
+	var wb_top := HBoxContainer.new()
+	wb_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wb_top.add_theme_constant_override("separation", 8)
+	wb_col.add_child(wb_top)
+
+	_boss_shield_panel = PanelContainer.new()
+	_boss_shield_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh_sb := StyleBoxFlat.new()
+	sh_sb.bg_color = Color(0.20, 0.15, 0.06, 0.96)
+	sh_sb.border_color = Color(0.98, 0.82, 0.36, 0.98)
+	sh_sb.set_border_width_all(2)
+	sh_sb.set_corner_radius_all(5)
+	sh_sb.content_margin_left = 8
+	sh_sb.content_margin_right = 8
+	sh_sb.content_margin_top = 2
+	sh_sb.content_margin_bottom = 2
+	_boss_shield_panel.add_theme_stylebox_override("panel", sh_sb)
+	_boss_shield_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_shield_lbl.add_theme_font_size_override("font_size", 16)
+	_boss_shield_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.50))
+	_boss_shield_panel.add_child(_boss_shield_lbl)
+	wb_top.add_child(_boss_shield_panel)
+
+	_boss_weak_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_weak_row.add_theme_constant_override("separation", 4)
+	wb_top.add_child(_boss_weak_row)
+
+	var hp_frame := PanelContainer.new()
+	hp_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_sb := StyleBoxFlat.new()
+	hp_sb.bg_color = Color(0.04, 0.05, 0.08, 0.96)
+	hp_sb.border_color = Color(0.84, 0.68, 0.36, 0.85)
+	hp_sb.set_border_width_all(1)
+	hp_sb.set_corner_radius_all(3)
+	hp_sb.set_content_margin_all(2)
+	hp_frame.add_theme_stylebox_override("panel", hp_sb)
+	wb_col.add_child(hp_frame)
+
+	var hp_track := Control.new()
+	hp_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_track.custom_minimum_size = Vector2(210, 9)
+	hp_frame.add_child(hp_track)
+
+	_boss_hp_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_boss_hp_bg.color = Color(0.12, 0.13, 0.18, 0.95)
+	_boss_hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_track.add_child(_boss_hp_bg)
+
+	_boss_hp_fill.anchor_left = 0.0
+	_boss_hp_fill.anchor_top = 0.0
+	_boss_hp_fill.anchor_bottom = 1.0
+	_boss_hp_fill.anchor_right = 1.0
+	_boss_hp_fill.color = Color(0.90, 0.26, 0.28, 1.0)
+	_boss_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_track.add_child(_boss_hp_fill)
+
+	root_ui.add_child(_boss_world_badge)
+
 	var b_box := _make_rpg_panel()
 	b_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	b_box.offset_left = 32
-	b_box.offset_top = -156
-	b_box.offset_bottom = -28
-	_boss_lbl.add_theme_font_size_override("font_size", 23)
+	b_box.offset_left = 28
+	b_box.offset_top = -114
+	b_box.offset_bottom = -24
+	_boss_lbl.add_theme_font_size_override("font_size", 20)
 	_boss_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.65))
 	b_box.add_child(_boss_lbl)
 	root_ui.add_child(b_box)
@@ -500,21 +748,67 @@ func _refresh_hud() -> void:
 	if GameState.party.is_empty():
 		return
 	var ename := _get_current_enemy_display_name()
-	var order_str := "◆ "
+
+	# 1. Octopath Top-Left Turn Order Bar with Mini Framed Character Portraits (38x38)
+	for ch in _timeline_row.get_children():
+		ch.queue_free()
+
 	for i in range(GameState.party.size()):
 		var m := GameState.party[i]
-		var nm := GameState.t(m["name_zh"], m["name_en"])
-		order_str += ("[%s] " % nm) if i == active_hero_idx else ("%s · " % nm)
-	order_str += "◆ " + ename
-	_timeline_lbl.text = order_str
+		var pid := str(m.get("id", "wang_sheng"))
+		_timeline_row.add_child(_make_turn_portrait_slot(pid, i == active_hero_idx, false))
 
-	var weak_tags := ""
+	var sep_lbl := Label.new()
+	sep_lbl.text = "◆"
+	sep_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sep_lbl.add_theme_font_size_override("font_size", 18)
+	sep_lbl.add_theme_color_override("font_color", Color(0.96, 0.80, 0.38))
+	_timeline_row.add_child(sep_lbl)
+
+	var boss_pid := "azure_yaksha" if (is_boss_fight and boss_phase2) else ("painted_beauty" if is_boss_fight else enemy_id)
+	if StoryDirector.get_portrait_path(boss_pid).is_empty():
+		boss_pid = "azure_yaksha"
+	_timeline_row.add_child(_make_turn_portrait_slot(boss_pid, false, true))
+
+	var active_hero := GameState.party[active_hero_idx]
+	var active_nm := GameState.t(active_hero["name_zh"], active_hero["name_en"])
+	_timeline_lbl.text = GameState.t(
+		"◆ 当前行动: [%s]  ·  敌首: %s" % [active_nm, ename],
+		"◆ TURN: [%s]  ·  FOE: %s" % [active_nm, ename]
+	)
+
+	# 2. Floating World-Space Projected Boss Shield Crest, Weakness Pills & HP Bar
+	if _boss_shield_panel != null:
+		var sh_sb := _boss_shield_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if boss_broken:
+			_boss_shield_lbl.text = "★ BREAK!"
+			_boss_shield_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+			if sh_sb != null:
+				sh_sb.bg_color = Color(0.56, 0.14, 0.10, 0.98)
+				sh_sb.border_color = Color(1.0, 0.84, 0.32, 1.0)
+		else:
+			_boss_shield_lbl.text = GameState.t("◆ 护盾 %d" % boss_shield, "◆ SHIELD %d" % boss_shield)
+			_boss_shield_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.50))
+			if sh_sb != null:
+				sh_sb.bg_color = Color(0.20, 0.15, 0.06, 0.96)
+				sh_sb.border_color = Color(0.98, 0.82, 0.36, 0.98)
+
+	for ch in _boss_weak_row.get_children():
+		ch.queue_free()
 	for w in boss_weaknesses:
 		var ws := str(w)
-		weak_tags += ("[%s] " % ws.to_upper()) if revealed_weaknesses.has(ws) else "[?] "
+		_boss_weak_row.add_child(_make_weakness_pill(ws, revealed_weaknesses.has(ws)))
 
-	_boss_lbl.text = "%s\nHP %d / %d   |   SHIELD: %d / %d\nWEAK: %s" % [
-		_get_current_boss_hud_title(), boss_hp, boss_max_hp, boss_shield, boss_max_shield, weak_tags
+	var hp_ratio := clampf(float(boss_hp) / float(maxi(1, boss_max_hp)), 0.0, 1.0)
+	_boss_hp_fill.anchor_right = hp_ratio
+	_boss_hp_fill.color = Color(0.24, 0.92, 0.66, 1.0) if boss_phase2 else Color(0.90, 0.24, 0.26, 1.0)
+
+	# Sleek compact bottom-left Boss summary (non-overlapping with projected world badge)
+	_boss_lbl.text = "%s\nHP %d / %d  ·  %s" % [
+		_get_current_boss_hud_title(),
+		boss_hp,
+		boss_max_hp,
+		GameState.t("破防中 ★" if boss_broken else ("护盾 %d/%d" % [boss_shield, boss_max_shield]), "BROKEN ★" if boss_broken else ("SHIELD %d/%d" % [boss_shield, boss_max_shield]))
 	]
 	_boss_lbl.add_theme_color_override(
 		"font_color",
@@ -526,7 +820,7 @@ func _refresh_hud() -> void:
 	for i in range(GameState.party.size()):
 		var m := GameState.party[i]
 		var bp_val := clampi(int(m["bp"]), 0, 5)
-		var bp_dots := "●".repeat(bp_val) + "○".repeat(5 - bp_val)
+		var bp_dots := "◆".repeat(bp_val) + "◇".repeat(5 - bp_val)
 		var arrow := "◆ " if i == active_hero_idx else "   "
 		p_lines += "%s%s Lv.%d  HP %d/%d  SP %d  BP %s" % [
 			arrow, GameState.t(m["name_zh"], m["name_en"]), lv, m["hp"], m["max_hp"], m["sp"], bp_dots
@@ -638,11 +932,15 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true) -> void:
 		boss_sprite = HD2DSceneHelpers.make_pixel_sprite3d(AZURE_YAKSHA_SPRITE, 0.0168)
 		boss_node.add_child(boss_sprite)
 
-	# 2. Flip arena aura light & all perimeter braziers from vermilion-crimson -> eerie ghost-emerald storm!
+	# 2. Flip arena aura light, Boss volumetric beam & perimeter braziers from vermilion-crimson -> eerie ghost-emerald storm!
 	if _boss_aura_light != null and is_instance_valid(_boss_aura_light):
 		_boss_aura_light.light_color = GHOST_EMERALD_COLOR
 		_boss_aura_light.light_energy = 4.6
 		_boss_aura_light.omni_range = 12.5
+	if _boss_beam != null and is_instance_valid(_boss_beam):
+		var b_mat := _boss_beam.material_override as ShaderMaterial
+		if b_mat != null:
+			b_mat.set_shader_parameter("beam_color", Color(0.22, 0.96, 0.68, 0.16))
 	for brazier in _perimeter_braziers:
 		if is_instance_valid(brazier):
 			brazier.light_color = GHOST_EMERALD_COLOR
@@ -924,6 +1222,22 @@ func _process(delta: float) -> void:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:
 			_banner_lbl.text = ""
+
+	# Anchor world-space projected Boss Shield Crest, Weakness Pills & HP Bar cleanly beneath Boss
+	if _boss_world_badge != null and cam_rig != null and cam_rig.camera != null and is_instance_valid(boss_node):
+		var world_anchor := boss_node.global_position + Vector3(0.0, -0.25, 0.0)
+		var cam := cam_rig.camera
+		var in_front := not cam.is_position_behind(world_anchor)
+		_boss_world_badge.visible = in_front
+		if in_front:
+			var screen_pt := cam.unproject_position(world_anchor)
+			var vp_size := get_viewport().get_visible_rect().size
+			var badge_sz := _boss_world_badge.size
+			if badge_sz.x < 10.0:
+				badge_sz = _boss_world_badge.get_combined_minimum_size()
+			var bx := clampf(screen_pt.x - badge_sz.x * 0.5, 24.0, maxf(24.0, vp_size.x - badge_sz.x - 24.0))
+			var by := clampf(screen_pt.y + 8.0, 108.0, maxf(108.0, vp_size.y - badge_sz.y - 134.0))
+			_boss_world_badge.position = Vector2(bx, by)
 
 
 func _unhandled_input(event: InputEvent) -> void:

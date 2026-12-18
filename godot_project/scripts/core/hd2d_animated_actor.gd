@@ -69,6 +69,29 @@ func _sync_bottom_anchor_offset() -> void:
 		offset = Vector2(0.0, frame_h * 0.5)
 
 
+func _attach_contact_shadow() -> void:
+	## Octopath grounded dark contact occlusion ellipse directly under every actor's boots!
+	if get_node_or_null("GroundedContactShadow") != null:
+		return
+	var sh := MeshInstance3D.new()
+	sh.name = "GroundedContactShadow"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.52
+	cm.bottom_radius = 0.52
+	cm.height = 0.015
+	cm.radial_segments = 14
+	sh.mesh = cm
+	sh.position = Vector3(0.0, 0.015, 0.0)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.02, 0.03, 0.06, 0.56)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.98
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh.material_override = mat
+	add_child(sh)
+
+
 func _detect_frame_height() -> float:
 	if sprite_frames == null:
 		return 0.0
@@ -111,6 +134,7 @@ static func create_from_frames(tres_path: String, px_size: float = 0.0096, targe
 		if fh > 8.0:
 			actor.pixel_size = target_world_height / fh
 	actor._sync_bottom_anchor_offset()
+	actor._attach_contact_shadow()
 	if not actor.animation_finished.is_connected(actor._on_animation_finished):
 		actor.animation_finished.connect(actor._on_animation_finished)
 	if actor.is_8way_capable:

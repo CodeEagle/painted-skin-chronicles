@@ -178,6 +178,13 @@ func _build_environment_and_diorama() -> void:
 	moon.rotation_degrees = Vector3(-42.0, -26.0, 0.0)
 	add_child(moon)
 
+	# Distant misty mountain & moonlit pagoda horizon panorama
+	add_child(HD2DSceneHelpers.spawn_horizon_backdrop(
+		"res://assets/textures/hd2d/bg_night_horizon.png",
+		Vector3(0.0, 7.6, -24.0),
+		Vector2(50.0, 27.0)
+	))
+
 	# Outer misty dark grass terrain
 	var grass_base := MeshInstance3D.new()
 	var gbm := PlaneMesh.new()
@@ -188,13 +195,13 @@ func _build_environment_and_diorama() -> void:
 	grass_base.material_override = grass_mat
 	add_child(grass_base)
 
-	# Rain-slicked central temple road flagstones
+	# Rain-slicked central temple road flagstones (natural cobblestone UV scale 3.5x7.0 + PBR wet sheen!)
 	var road := MeshInstance3D.new()
 	road.name = "TempleStoneRoad"
 	var rm := PlaneMesh.new()
 	rm.size = Vector2(10.8, 22.0)
 	road.mesh = rm
-	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(6, 12, 1))
+	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 7.0, 1.0))
 	stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
 	road.material_override = stone_mat
 	road.position = Vector3(0.0, 0.02, 0.0)
@@ -249,16 +256,42 @@ func _build_environment_and_diorama() -> void:
 	distant_shrine.position = Vector3(-5.8, 0.0, -10.6)
 	add_child(distant_shrine)
 
-	# Gothic Rain Atmosphere + Daoist Exorcism Brazier at Vector3(-3.6, 0.0, 5.2)
+	# Gothic Rain Atmosphere + Shadow-Casting Daoist Exorcism Brazier at Vector3(-3.6, 0.0, 5.2)
 	_atmo = GothicRainAtmosphere.new()
 	_atmo.name = "RoadRainAtmosphere"
 	add_child(_atmo)
 	_atmo.setup_biome("road", Vector3(-11.0, 0.0, -10.5), Vector3(11.0, 8.2, 9.5))
-	add_child(_atmo.build_daoist_brazier(BRAZIER_POS))
+	add_child(_atmo.build_daoist_brazier(BRAZIER_POS, true))
 
-	# Vermilion Lantern Posts lining the temple road
+	# Sculpted Eastern Stone Lanterns lining the temple road + foreground flanking lanterns
 	for lp in [Vector3(-4.8, 0.0, 2.2), Vector3(4.8, 0.0, 2.0), Vector3(-4.6, 0.0, -3.4), Vector3(4.6, 0.0, -6.2)]:
-		add_child(_build_lantern_post(lp))
+		add_child(_build_stone_lantern_prop(lp, 1.0, 2.15, 7.0))
+
+	for fg_lp in [Vector3(-5.2, 0.0, 6.8), Vector3(5.2, 0.0, 6.8)]:
+		add_child(_build_stone_lantern_prop(fg_lp, 0.95, 2.35, 7.4))
+
+	# 2 Volumetric Moonlight & Ghost-Mist Light Shafts
+	var bridge_moonbeam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(0.2, 4.4, -0.3),
+		Color(0.66, 0.80, 0.98, 0.11),
+		0.55,
+		3.0,
+		8.6,
+		Vector3(12.0, 0.0, 18.0)
+	)
+	bridge_moonbeam.name = "TempleBridgeMoonbeam"
+	add_child(bridge_moonbeam)
+
+	var ghost_mist_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(1.4, 3.8, -5.6),
+		Color(0.30, 0.90, 0.72, 0.11),
+		0.45,
+		2.6,
+		7.4,
+		Vector3(10.0, 0.0, -15.0)
+	)
+	ghost_mist_beam.name = "NorthShrineGhostMistBeam"
+	add_child(ghost_mist_beam)
 
 	# Sculpted Iron-Strapped Offering Chest (+90 文 + anshen_soup)
 	_build_offering_chest()
@@ -271,48 +304,24 @@ func _build_environment_and_diorama() -> void:
 	_build_gate_marker("NorthBossGate", NORTH_GATE_POS, Color(0.92, 0.28, 0.24))
 
 
-func _build_lantern_post(pos: Vector3) -> Node3D:
+func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0, energy: float = 2.15, range_m: float = 7.0) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 
-	var wood_mat := StandardMaterial3D.new()
-	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
-	if wtex != null:
-		wood_mat.albedo_texture = wtex
-	wood_mat.albedo_color = Color(0.28, 0.22, 0.20)
-	wood_mat.roughness = 0.98
-	wood_mat.metallic = 0.0
-	wood_mat.metallic_specular = 0.02
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var lantern_glb := HD2DSceneHelpers.load_glb_matte(
+		"res://assets/models/hd2d_stone_lantern_prop.glb",
+		Vector3(scale_val, scale_val, scale_val)
+	)
+	lantern_glb.name = "RoadStoneLanternMesh"
+	root.add_child(lantern_glb)
 
-	var glow_mat := StandardMaterial3D.new()
-	var ltex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_lantern_glow.png")
-	if ltex != null:
-		glow_mat.albedo_texture = ltex
-	glow_mat.albedo_color = Color(0.96, 0.34, 0.20)
-	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(0.95, 0.32, 0.18)
-	glow_mat.emission_energy_multiplier = 2.0
-	glow_mat.roughness = 0.96
-	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
-	var pole := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.14, 2.25, 0.14)
-	pole.mesh = pm
-	pole.material_override = wood_mat
-	pole.position = Vector3(0.0, 1.125, 0.0)
-	root.add_child(pole)
-
-	var globe := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.32, 0.40, 0.32)
-	globe.mesh = gm
-	globe.material_override = glow_mat
-	globe.position = Vector3(0.0, 2.05, 0.0)
-	root.add_child(globe)
-
-	root.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.1, 0.0), Color(1.0, 0.48, 0.26), 2.1, 6.8))
+	root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
+		Vector3(0.0, 1.62 * scale_val, 0.0),
+		Color(1.0, 0.52, 0.26),
+		energy,
+		range_m,
+		false
+	))
 	return root
 
 

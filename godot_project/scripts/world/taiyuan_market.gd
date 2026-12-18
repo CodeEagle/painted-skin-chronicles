@@ -27,7 +27,7 @@ const ROOF_DISSOLVE_DURATION: float = 0.45
 const PAVILION_POS := Vector3(4.8, 0.0, -3.2)
 const PAVILION_SCALE: float = 1.15
 const WINDOW_PEEK_POS := Vector3(3.2, 0.0, -0.8)
-const WATCHMAN_POS := Vector3(-5.8, 0.0, 3.45)
+const WATCHMAN_POS := Vector3(-5.05, 0.0, 3.55)
 const APOTHECARY_POS := Vector3(4.3, 0.0, 1.35)
 const WATCHTOWER_POS := Vector3(-6.2, 0.0, -4.6)
 
@@ -83,6 +83,7 @@ var _hud_visible: bool = true
 
 var _active_interactable: String = ""
 var _elapsed: float = 0.0
+var _flicker_lights: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -186,13 +187,20 @@ func _build_environment_and_diorama() -> void:
 	_moon_light.rotation_degrees = Vector3(-45.0, 28.0, 0.0)
 	add_child(_moon_light)
 
-	# Rain-slicked dark flagstones plaza
+	# Distant misty mountain & moonlit pagoda horizon panorama
+	add_child(HD2DSceneHelpers.spawn_horizon_backdrop(
+		"res://assets/textures/hd2d/bg_night_horizon.png",
+		Vector3(0.0, 7.2, -23.5),
+		Vector2(48.0, 26.0)
+	))
+
+	# Rain-slicked dark flagstones plaza (natural Octopath cobblestone UV scale 7x6 + PBR wet sheen!)
 	var ground := MeshInstance3D.new()
 	ground.name = "MarketFlagstones"
 	var gm := PlaneMesh.new()
 	gm.size = Vector2(36.0, 28.0)
 	ground.mesh = gm
-	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(14, 12, 1))
+	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(7, 6, 1))
 	stone_mat.albedo_color = Color(0.75, 0.79, 0.87)
 	ground.material_override = stone_mat
 	add_child(ground)
@@ -248,7 +256,20 @@ func _build_environment_and_diorama() -> void:
 	tower.position = WATCHTOWER_POS
 	add_child(tower)
 
-	# Outer-framed bokeh cypress & plum trees strictly at x <= -8.9 / x >= +8.5 (ZERO hero/NPC occlusion!)
+	# Rich Midground Environmental Storytelling: Wooden Market & Apothecary Stalls
+	var east_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3.ONE)
+	east_stall.name = "EastApothecaryStall"
+	east_stall.position = Vector3(7.35, 0.0, 2.55)
+	east_stall.rotation_degrees.y = -28.0
+	add_child(east_stall)
+
+	var west_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3.ONE)
+	west_stall.name = "WestMarketStall"
+	west_stall.position = Vector3(-8.85, 0.0, 3.85)
+	west_stall.rotation_degrees.y = 26.0
+	add_child(west_stall)
+
+	# Outer-framed bokeh cypress & plum trees strictly at x <= -8.8 / x >= +8.5 (ZERO hero/NPC occlusion!)
 	var tree_spots := [
 		["pine", Vector3(-8.9, 0.0, -2.0), 1.18, 12.0],
 		["maple", Vector3(-9.2, 0.0, 3.2), 1.12, -25.0],
@@ -256,6 +277,9 @@ func _build_environment_and_diorama() -> void:
 		["maple", Vector3(8.5, 0.0, 2.2), 1.10, 20.0],
 		["pine", Vector3(8.9, 0.0, -3.8), 1.22, -32.0],
 		["maple", Vector3(9.2, 0.0, -7.2), 1.16, 60.0],
+		# Soft-bokeh foreground crimson-plum & cypress framing trees anchoring bottom corners
+		["maple", Vector3(-8.8, -0.2, 6.4), 1.14, 24.0],
+		["pine", Vector3(8.8, -0.2, 6.4), 1.16, -28.0],
 	]
 	for ts in tree_spots:
 		var mpath := "res://assets/models/hd2d_tree_pine.glb" if ts[0] == "pine" else "res://assets/models/hd2d_tree_maple.glb"
@@ -265,6 +289,14 @@ func _build_environment_and_diorama() -> void:
 		tr.rotation_degrees.y = float(ts[3])
 		add_child(tr)
 
+	# Foreground Bokeh Framing (z = 5.4..7.2): Low carved stone curb ledges + 2 sculpted foreground stone lanterns
+	_build_foreground_curb_flanks()
+	for fg_idx in range(2):
+		var fg_pos := Vector3(-5.8, 0.0, 5.9) if fg_idx == 0 else Vector3(5.8, 0.0, 5.9)
+		var fg_lantern := _build_stone_lantern_prop(fg_pos, Color(1.0, 0.64, 0.28), 0.95, 2.4, 7.6, false, true)
+		fg_lantern.name = "ForegroundStoneLantern_%s" % ("W" if fg_idx == 0 else "E")
+		add_child(fg_lantern)
+
 	# Gothic Rain Atmosphere + Study Interior nested inside the Pavilion
 	_atmo = GothicRainAtmosphere.new()
 	_atmo.name = "MarketRainAtmosphere"
@@ -272,7 +304,7 @@ func _build_environment_and_diorama() -> void:
 	_atmo.setup_biome("market", Vector3(-11.0, 0.0, -9.5), Vector3(11.0, 8.2, 8.5))
 	add_child(_atmo.build_study_interior(PAVILION_POS))
 
-	# Warm vermilion-crimson lantern posts & lights (zero actor/NPC occlusion!)
+	# Sculpted Eastern hexagonal stone lanterns replacing boxy wooden posts (zero actor/NPC occlusion!)
 	var lantern_posts := [
 		Vector3(-7.6, 0.0, 2.3),
 		Vector3(1.1, 0.0, -1.6),
@@ -280,11 +312,46 @@ func _build_environment_and_diorama() -> void:
 		Vector3(-4.8, 0.0, -2.6),
 	]
 	for lp in lantern_posts:
-		add_child(_build_lantern_post(lp, Color(0.98, 0.34, 0.20)))
+		add_child(_build_stone_lantern_prop(lp, Color(0.98, 0.42, 0.22), 1.0, 2.35, 7.2, false, false))
 
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.0, 0.8), Color(1.0, 0.52, 0.26), 2.5, 8.2))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(4.2, 2.3, 1.2), Color(1.0, 0.60, 0.30), 2.6, 8.4))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.2, -4.2), Color(0.96, 0.40, 0.24), 2.6, 10.0))
+	# 2 Hero Shadow-Casting Warm Octopath Lanterns (Study Porch & Bridge Center) + Watchtower Belfry Glow
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(3.8, 2.6, 0.4), Color(1.0, 0.64, 0.30), 2.8, 9.0, true))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.5, 1.2), Color(1.0, 0.56, 0.28), 2.7, 8.8, true))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.2, -4.2), Color(0.96, 0.40, 0.24), 2.6, 10.0, false))
+
+	# 3 Soft Octopath Volumetric Light Shafts (Study Doorway Candle, Arched Bridge Moonbeam, North Gate Ghost-Jade)
+	var study_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(4.5, 2.8, -0.6),
+		Color(1.0, 0.68, 0.30, 0.14),
+		0.38,
+		2.45,
+		5.6,
+		Vector3(14.0, 0.0, -20.0)
+	)
+	study_beam.name = "StudyDoorwayVolumetricBeam"
+	add_child(study_beam)
+
+	var bridge_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(-2.8, 4.2, 0.6),
+		Color(0.68, 0.80, 0.98, 0.10),
+		0.55,
+		3.1,
+		8.4,
+		Vector3(10.0, 0.0, 16.0)
+	)
+	bridge_beam.name = "BridgeMoonlightVolumetricBeam"
+	add_child(bridge_beam)
+
+	var gate_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(0.0, 3.6, -7.0),
+		Color(0.32, 0.90, 0.72, 0.11),
+		0.42,
+		2.5,
+		7.2,
+		Vector3(8.0, 0.0, -10.0)
+	)
+	gate_beam.name = "NorthGateJadeVolumetricBeam"
+	add_child(gate_beam)
 
 	# Candlelit Study Lattice Window Marker at Vector3(3.2, 0.0, -0.8)
 	_build_window_peek_marker()
@@ -378,58 +445,80 @@ func _update_roof_dissolve(should_dissolve: bool) -> void:
 	_roof_tween.tween_method(_set_roof_dissolve_alpha, _roof_alpha, target_a, ROOF_DISSOLVE_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-func _build_lantern_post(pos: Vector3, glow_color: Color) -> Node3D:
+func _build_foreground_curb_flanks() -> void:
+	## Low carved stone curb ledges along the foreground flanks (x = -7.8..-3.2 & +3.2..+7.8 at z = 6.2)
+	var curb_root := Node3D.new()
+	curb_root.name = "ForegroundStoneCurbs"
+	add_child(curb_root)
+
+	var curb_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 0.65, 1.0))
+	curb_mat.albedo_color = Color(0.66, 0.72, 0.80)
+	var cap_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.4, 0.45, 1.0))
+	cap_mat.albedo_color = Color(0.74, 0.79, 0.86)
+
+	var base_mesh := BoxMesh.new()
+	base_mesh.size = Vector3(4.6, 0.34, 0.56)
+	var cap_mesh := BoxMesh.new()
+	cap_mesh.size = Vector3(4.76, 0.10, 0.66)
+	var bollard_mesh := BoxMesh.new()
+	bollard_mesh.size = Vector3(0.42, 0.58, 0.42)
+
+	for side in [-1.0, 1.0]:
+		var cx: float = side * 5.5
+		var base_mi := MeshInstance3D.new()
+		base_mi.mesh = base_mesh
+		base_mi.material_override = curb_mat
+		base_mi.position = Vector3(cx, 0.17, 6.2)
+		curb_root.add_child(base_mi)
+
+		var cap_mi := MeshInstance3D.new()
+		cap_mi.mesh = cap_mesh
+		cap_mi.material_override = cap_mat
+		cap_mi.position = Vector3(cx, 0.39, 6.2)
+		curb_root.add_child(cap_mi)
+
+		for end_x in [side * 3.3, side * 7.7]:
+			var bol := MeshInstance3D.new()
+			bol.mesh = bollard_mesh
+			bol.material_override = cap_mat
+			bol.position = Vector3(end_x, 0.29, 6.2)
+			curb_root.add_child(bol)
+
+
+func _build_stone_lantern_prop(
+	pos: Vector3,
+	glow_color: Color,
+	scale_val: float = 1.0,
+	energy: float = 2.35,
+	range_m: float = 7.2,
+	cast_shadows: bool = false,
+	flicker: bool = false
+) -> Node3D:
 	var root := Node3D.new()
 	root.position = pos
 
-	var wood_mat := StandardMaterial3D.new()
-	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
-	if wtex != null:
-		wood_mat.albedo_texture = wtex
-	wood_mat.albedo_color = Color(0.32, 0.24, 0.20)
-	wood_mat.roughness = 0.98
-	wood_mat.metallic = 0.0
-	wood_mat.metallic_specular = 0.02
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var lantern_glb := HD2DSceneHelpers.load_glb_matte(
+		"res://assets/models/hd2d_stone_lantern_prop.glb",
+		Vector3(scale_val, scale_val, scale_val)
+	)
+	lantern_glb.name = "StoneLanternMesh"
+	root.add_child(lantern_glb)
 
-	var lan_mat := StandardMaterial3D.new()
-	var ltex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_lantern_glow.png")
-	if ltex != null:
-		lan_mat.albedo_texture = ltex
-	lan_mat.albedo_color = glow_color
-	lan_mat.emission_enabled = true
-	lan_mat.emission = glow_color
-	lan_mat.emission_energy_multiplier = 2.15
-	lan_mat.roughness = 0.96
-	lan_mat.metallic = 0.0
-	lan_mat.metallic_specular = 0.02
-	lan_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
-	var pole := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.14, 2.35, 0.14)
-	pole.mesh = pm
-	pole.material_override = wood_mat
-	pole.position = Vector3(0.0, 1.175, 0.0)
-	root.add_child(pole)
-
-	var arm := MeshInstance3D.new()
-	var am := BoxMesh.new()
-	am.size = Vector3(0.52, 0.10, 0.12)
-	arm.mesh = am
-	arm.material_override = wood_mat
-	arm.position = Vector3(0.20, 2.24, 0.0)
-	root.add_child(arm)
-
-	var globe := MeshInstance3D.new()
-	var gm := BoxMesh.new()
-	gm.size = Vector3(0.32, 0.42, 0.32)
-	globe.mesh = gm
-	globe.material_override = lan_mat
-	globe.position = Vector3(0.38, 1.94, 0.0)
-	root.add_child(globe)
-
-	root.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.38, 1.90, 0.0), glow_color.lerp(Color(1.0, 0.72, 0.36), 0.35), 2.35, 7.2))
+	var light := HD2DSceneHelpers.make_warm_lantern_light(
+		Vector3(0.0, 1.62 * scale_val, 0.0),
+		glow_color.lerp(Color(1.0, 0.72, 0.36), 0.35),
+		energy,
+		range_m,
+		cast_shadows
+	)
+	root.add_child(light)
+	if flicker:
+		_flicker_lights.append({
+			"light": light,
+			"base_energy": energy,
+			"phase": pos.x * 0.73 + pos.z * 0.41,
+			"speed": 5.8,
+		})
 	return root
 
 
@@ -1462,12 +1551,19 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_lbl.text = ""
 
-	# Animate beacons
+	# Animate beacons & foreground amber stone lantern flicker
 	if is_instance_valid(_window_beacon):
 		_window_beacon.position.y = 1.35 + sin(_elapsed * 3.2) * 0.12
 		_window_beacon.rotation_degrees.y = fmod(_elapsed * 48.0, 360.0)
 	if is_instance_valid(_portal_beacon):
 		_portal_beacon.position.y = 2.75 + sin(_elapsed * 2.4) * 0.08
+	var reduced := _is_reduced_motion()
+	for fl in _flicker_lights:
+		var lnode: OmniLight3D = fl["light"]
+		if not is_instance_valid(lnode):
+			continue
+		var wave := sin(_elapsed * float(fl["speed"]) + float(fl["phase"])) * 0.55 + sin(_elapsed * float(fl["speed"]) * 1.67) * 0.45
+		lnode.light_energy = float(fl["base_energy"]) * (1.0 + wave * (0.03 if reduced else 0.10))
 
 	if _capture_frozen or _heroes.is_empty():
 		return

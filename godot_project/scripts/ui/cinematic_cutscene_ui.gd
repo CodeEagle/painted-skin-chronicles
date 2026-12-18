@@ -24,6 +24,17 @@ const NAV_COOLDOWN: float = 0.18
 
 var _root := Control.new()
 
+# Torn Paper Lattice Peephole Vignette Frame (window_peek_climax)
+var _peephole_root := Control.new()
+var _peephole_aperture := Panel.new()
+var _peephole_time: float = 0.0
+
+# Vermilion-Seal Classical Silent Title Tag (rendered above dialogue frame on silent_card_zh beats)
+var _silent_card_wrap := CenterContainer.new()
+var _silent_card_panel: PanelContainer
+var _silent_card_lbl := Label.new()
+var _silent_card_tween: Tween = null
+
 # Cinema Letterbox Bars
 var _top_bar := ColorRect.new()
 var _top_bar_line := ColorRect.new()
@@ -84,6 +95,8 @@ func _ready() -> void:
 	_set_letterbox_height(0.0)
 	_top_bar.visible = false
 	_bottom_bar.visible = false
+	_peephole_root.visible = false
+	_silent_card_wrap.visible = false
 	_dialogue_wrap.visible = false
 	_credits_backdrop.visible = false
 
@@ -136,6 +149,9 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
+	# 0. Torn Paper Lattice Peephole Vignette Frame (active during window_peek_climax)
+	_build_peephole_vignette()
+
 	# 1. Top Cinema Letterbox Bar
 	_top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_top_bar.color = LETTERBOX_COLOR
@@ -168,6 +184,40 @@ func _build_ui() -> void:
 	_bottom_bar_line.color = Color(0.84, 0.70, 0.42, 0.45)
 	_bottom_bar_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bottom_bar.add_child(_bottom_bar_line)
+
+	# 2b. Vermilion-Seal Classical Silent Title Card Tag (centered right above cinema dialogue panel)
+	_silent_card_wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_silent_card_wrap.offset_top = -352
+	_silent_card_wrap.offset_bottom = -302
+	_silent_card_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_silent_card_wrap)
+
+	_silent_card_panel = _make_gold_panel(
+		Color(0.055, 0.04, 0.06, 0.92),
+		Color(0.86, 0.26, 0.22, 0.94),
+		10,
+		2,
+		5
+	)
+	var sc_sb := _silent_card_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if sc_sb != null:
+		sc_sb.content_margin_left = 24
+		sc_sb.content_margin_right = 24
+		sc_sb.content_margin_top = 7
+		sc_sb.content_margin_bottom = 7
+		sc_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+		sc_sb.shadow_size = 6
+	_silent_card_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_silent_card_wrap.add_child(_silent_card_panel)
+
+	_silent_card_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_silent_card_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_silent_card_lbl.add_theme_font_size_override("font_size", 21)
+	_silent_card_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.62))
+	_silent_card_lbl.add_theme_color_override("font_outline_color", Color(0.14, 0.03, 0.03))
+	_silent_card_lbl.add_theme_constant_override("outline_size", 3)
+	_silent_card_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_silent_card_panel.add_child(_silent_card_lbl)
 
 	# 3. Anchor-Locked Bottom Dialogue Panel with 136x136 Framed Character Portrait
 	_dialogue_wrap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -342,6 +392,64 @@ func _build_ui() -> void:
 	cv.add_child(_credits_hint_lbl)
 
 
+func _build_peephole_vignette() -> void:
+	_peephole_root.name = "PeepholeLatticeVignette"
+	_peephole_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_peephole_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_peephole_root)
+
+	# Layered dark-ink vignette edges around a crystal-clear central viewing window (22%..78% X, 12%..68% Y)
+	var outer_ink := Color(0.02, 0.025, 0.04, 0.80)
+	var mid_ink := Color(0.04, 0.045, 0.065, 0.44)
+	var lattice_bar := Color(0.10, 0.075, 0.055, 0.72)
+
+	# Outer left / right / top / bottom dark-ink bands
+	_add_vignette_rect(0.0, 0.0, 0.22, 1.0, outer_ink)
+	_add_vignette_rect(0.78, 0.0, 1.0, 1.0, outer_ink)
+	_add_vignette_rect(0.22, 0.0, 0.78, 0.12, outer_ink)
+	_add_vignette_rect(0.22, 0.68, 0.78, 1.0, outer_ink)
+
+	# Soft inner ink feather strips (leaves central 26%..74% X, 16%..64% Y completely untouched!)
+	_add_vignette_rect(0.22, 0.12, 0.26, 0.68, mid_ink)
+	_add_vignette_rect(0.74, 0.12, 0.78, 0.68, mid_ink)
+	_add_vignette_rect(0.26, 0.12, 0.74, 0.16, mid_ink)
+	_add_vignette_rect(0.26, 0.64, 0.74, 0.68, mid_ink)
+
+	# Subtle dark-wood window lattice mullions on outer flanks (reads immediately as torn window lattice)
+	_add_vignette_rect(0.11, 0.0, 0.118, 1.0, lattice_bar)
+	_add_vignette_rect(0.882, 0.0, 0.89, 1.0, lattice_bar)
+	_add_vignette_rect(0.0, 0.38, 0.22, 0.392, lattice_bar)
+	_add_vignette_rect(0.78, 0.38, 1.0, 0.392, lattice_bar)
+
+	# Warm trembling amber torn-paper aperture border around the central opening
+	_peephole_aperture.anchor_left = 0.22
+	_peephole_aperture.anchor_right = 0.78
+	_peephole_aperture.anchor_top = 0.12
+	_peephole_aperture.anchor_bottom = 0.68
+	_peephole_aperture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ap_sb := StyleBoxFlat.new()
+	ap_sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	ap_sb.border_color = Color(0.96, 0.72, 0.34, 0.72)
+	ap_sb.set_border_width_all(3)
+	ap_sb.set_corner_radius_all(28)
+	ap_sb.shadow_color = Color(0.94, 0.56, 0.20, 0.24)
+	ap_sb.shadow_size = 12
+	_peephole_aperture.add_theme_stylebox_override("panel", ap_sb)
+	_peephole_root.add_child(_peephole_aperture)
+
+
+func _add_vignette_rect(a_left: float, a_top: float, a_right: float, a_bottom: float, col: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.anchor_left = a_left
+	r.anchor_top = a_top
+	r.anchor_right = a_right
+	r.anchor_bottom = a_bottom
+	r.color = col
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_peephole_root.add_child(r)
+	return r
+
+
 func _make_stat_badge(target_lbl: Label) -> PanelContainer:
 	var pc := _make_gold_panel(Color(0.10, 0.11, 0.18, 0.92), Color(0.84, 0.70, 0.42, 0.72), 10, 1, 6)
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -376,6 +484,8 @@ func play_cutscene(scene_key: String) -> void:
 	_playing = true
 
 	_chapter_banner_lbl.text = _StoryDirector.get_scene_header(scene_key, _locale())
+	_peephole_time = 0.0
+	_peephole_root.visible = (scene_key == "window_peek_climax")
 	_dialogue_wrap.visible = true
 	_animate_letterbox(true)
 	_refresh_cutscene_line(true)
@@ -391,6 +501,8 @@ func skip_cutscene() -> void:
 
 func show_epilogue_credits() -> void:
 	_playing = false
+	_peephole_root.visible = false
+	_silent_card_wrap.visible = false
 	_dialogue_wrap.visible = false
 	_credits_open = true
 	_credits_focus_idx = 0
@@ -421,6 +533,8 @@ func _finish_cutscene() -> void:
 	_playing = false
 	_current_scene_key = ""
 	_lines.clear()
+	_peephole_root.visible = false
+	_silent_card_wrap.visible = false
 	_dialogue_wrap.visible = false
 	_animate_letterbox(false)
 	cutscene_finished.emit(finished_key)
@@ -527,6 +641,26 @@ func _refresh_cutscene_line(reset_typewriter: bool) -> void:
 			_visible_chars_f = 0.0
 		_last_visible_int = int(_visible_chars_f)
 
+	# Vermilion-Seal Classical Silent Title Tag + eerie BGM duck when silent_card_zh is present
+	var card_zh := str(entry.get("silent_card_zh", ""))
+	var card_en := str(entry.get("silent_card_en", ""))
+	var card_text := card_zh if (_locale() == "zh" or card_en.is_empty()) else card_en
+	if not card_text.is_empty():
+		_silent_card_lbl.text = "◆ %s ◆" % card_text
+		_silent_card_wrap.visible = true
+		if reset_typewriter:
+			_duck_bgm_for_silence_safe()
+			if _silent_card_tween != null and _silent_card_tween.is_valid():
+				_silent_card_tween.kill()
+			if _is_reduced_motion() or not is_inside_tree():
+				_silent_card_wrap.modulate = Color(1, 1, 1, 1)
+			else:
+				_silent_card_wrap.modulate = Color(1, 1, 1, 0)
+				_silent_card_tween = create_tween()
+				_silent_card_tween.tween_property(_silent_card_wrap, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_SINE)
+	else:
+		_silent_card_wrap.visible = false
+
 	_body_lbl.text = full_text
 	_body_lbl.visible_characters = mini(full_text.length(), int(_visible_chars_f))
 
@@ -627,6 +761,12 @@ func _process(delta: float) -> void:
 		_blip_cooldown = maxf(0.0, _blip_cooldown - delta)
 
 	if _playing:
+		if _peephole_root.visible and not _is_reduced_motion():
+			_peephole_time += delta
+			var tremble := sin(_peephole_time * 5.2) * 0.14 + sin(_peephole_time * 13.7) * 0.06
+			var ap_sb := _peephole_aperture.get_theme_stylebox("panel") as StyleBoxFlat
+			if ap_sb != null:
+				ap_sb.border_color = Color(0.96, 0.72 + tremble * 0.18, 0.34, clampf(0.68 + tremble, 0.48, 0.90))
 		var full_text := _current_line_text()
 		var target_len := full_text.length()
 		if int(_visible_chars_f) < target_len:
@@ -751,3 +891,8 @@ func _play_ui_tick_safe() -> void:
 func _play_boost_chime_safe(level: int) -> void:
 	if AudioSynth != null:
 		AudioSynth.play_boost_chime(level)
+
+
+func _duck_bgm_for_silence_safe() -> void:
+	if AdaptiveBGM != null and AdaptiveBGM.has_method("duck_for_impact"):
+		AdaptiveBGM.duck_for_impact(1.6, -18.0)

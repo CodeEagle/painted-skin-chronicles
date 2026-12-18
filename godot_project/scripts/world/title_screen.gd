@@ -95,12 +95,19 @@ func _build_diorama() -> void:
 	moon.rotation_degrees = Vector3(-44.0, 32.0, 0.0)
 	add_child(moon)
 
-	# 2. Matte Rain-Slick Flagstone Plaza + Grassy Outer Banks
+	# Distant misty mountain & moonlit pagoda horizon panorama
+	add_child(HD2DSceneHelpers.spawn_horizon_backdrop(
+		"res://assets/textures/hd2d/bg_night_horizon.png",
+		Vector3(0.0, 7.2, -23.5),
+		Vector2(48.0, 26.0)
+	))
+
+	# 2. Matte Rain-Slick Flagstone Plaza (natural cobblestone UV scale 7x6 + PBR wet sheen!) + Grassy Outer Banks
 	var ground := MeshInstance3D.new()
 	var g_mesh := PlaneMesh.new()
 	g_mesh.size = Vector2(36.0, 28.0)
 	ground.mesh = g_mesh
-	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(14, 11, 1))
+	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(7, 6, 1))
 	stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
 	ground.material_override = stone_mat
 	add_child(ground)
@@ -151,6 +158,12 @@ func _build_diorama() -> void:
 	bridge.position = Vector3(-1.4, 0.0, 1.5)
 	add_child(bridge)
 
+	var market_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3.ONE)
+	market_stall.name = "TitleMarketStall"
+	market_stall.position = Vector3(7.6, 0.0, 2.2)
+	market_stall.rotation_degrees.y = -26.0
+	add_child(market_stall)
+
 	# 5. Outer Bokeh Cypress & Crimson-Plum Trees (framing edges cleanly)
 	var tree_placements := [
 		["pine", Vector3(-9.4, 0.0, -1.6), 1.18, 18.0],
@@ -168,7 +181,7 @@ func _build_diorama() -> void:
 		tree.rotation_degrees.y = float(tp[3])
 		add_child(tree)
 
-	# 6. Vermilion Paper Lantern Posts & Warm Gothic Light Pools
+	# 6. Sculpted Eastern Stone Lanterns & Warm Gothic Light Pools
 	var lantern_coords := [
 		Vector3(-4.4, 0.0, 1.9),
 		Vector3(1.8, 0.0, 1.9),
@@ -176,12 +189,35 @@ func _build_diorama() -> void:
 		Vector3(-4.2, 0.0, -3.0),
 	]
 	for lp in lantern_coords:
-		add_child(_build_vermilion_lantern_post(lp))
+		add_child(_build_stone_lantern_prop(lp))
 
-	# Warm study window & tower belfry glows
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.4, -4.2), Color(0.98, 0.42, 0.24), 2.8, 10.5))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 1.8, 1.5), Color(1.0, 0.50, 0.26), 2.5, 8.0))
+	# Warm study window, bridge & tower belfry glows (hero shadow-casting warm pools)
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0, true))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.4, -4.2), Color(0.98, 0.42, 0.24), 2.8, 10.5, false))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 2.2, 1.5), Color(1.0, 0.54, 0.26), 2.6, 8.4, true))
+
+	# 2 Volumetric Light Shafts (Warm Study Glow + Moonbeam over Arched Bridge)
+	var study_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(4.6, 2.9, -1.0),
+		Color(1.0, 0.68, 0.30, 0.14),
+		0.38,
+		2.5,
+		5.8,
+		Vector3(14.0, 0.0, -20.0)
+	)
+	study_beam.name = "TitleStudyVolumetricBeam"
+	add_child(study_beam)
+
+	var bridge_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+		Vector3(-1.4, 4.2, 1.2),
+		Color(0.68, 0.80, 0.98, 0.10),
+		0.55,
+		3.1,
+		8.4,
+		Vector3(10.0, 0.0, 16.0)
+	)
+	bridge_beam.name = "TitleBridgeMoonbeam"
+	add_child(bridge_beam)
 
 	# 7. Unobstructed Hero Cameos flanking the centered menu on the open rain-slick courtyard
 	var wang := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/wang_sheng_frames.tres", 0.0088, 2.20)
@@ -219,62 +255,23 @@ func _build_diorama() -> void:
 	add_child(_camera_rig)
 
 
-func _build_vermilion_lantern_post(pos: Vector3) -> Node3D:
+func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0) -> Node3D:
 	var post_root := Node3D.new()
 	post_root.position = pos
 
-	var wood_mat := StandardMaterial3D.new()
-	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
-	if wtex != null:
-		wood_mat.albedo_texture = wtex
-	wood_mat.albedo_color = Color(0.32, 0.24, 0.20)
-	wood_mat.roughness = 0.98
-	wood_mat.metallic = 0.0
-	wood_mat.metallic_specular = 0.02
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
-	var lantern_mat := StandardMaterial3D.new()
-	var ltex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_lantern_glow.png")
-	if ltex != null:
-		lantern_mat.albedo_texture = ltex
-	lantern_mat.albedo_color = Color(0.98, 0.36, 0.22)
-	lantern_mat.emission_enabled = true
-	lantern_mat.emission = Color(0.95, 0.34, 0.18)
-	lantern_mat.emission_energy_multiplier = 2.2
-	lantern_mat.roughness = 0.96
-	lantern_mat.metallic = 0.0
-	lantern_mat.metallic_specular = 0.0
-	lantern_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
-	var pole := MeshInstance3D.new()
-	var pole_m := BoxMesh.new()
-	pole_m.size = Vector3(0.14, 2.35, 0.14)
-	pole.mesh = pole_m
-	pole.material_override = wood_mat
-	pole.position = Vector3(0.0, 1.175, 0.0)
-	post_root.add_child(pole)
-
-	var arm := MeshInstance3D.new()
-	var arm_m := BoxMesh.new()
-	arm_m.size = Vector3(0.56, 0.10, 0.12)
-	arm.mesh = arm_m
-	arm.material_override = wood_mat
-	arm.position = Vector3(0.22, 2.24, 0.0)
-	post_root.add_child(arm)
-
-	var globe := MeshInstance3D.new()
-	var globe_m := BoxMesh.new()
-	globe_m.size = Vector3(0.34, 0.44, 0.34)
-	globe.mesh = globe_m
-	globe.material_override = lantern_mat
-	globe.position = Vector3(0.42, 1.94, 0.0)
-	post_root.add_child(globe)
+	var lantern_glb := HD2DSceneHelpers.load_glb_matte(
+		"res://assets/models/hd2d_stone_lantern_prop.glb",
+		Vector3(scale_val, scale_val, scale_val)
+	)
+	lantern_glb.name = "TitleStoneLanternMesh"
+	post_root.add_child(lantern_glb)
 
 	post_root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(0.42, 1.90, 0.0),
-		Color(1.0, 0.46, 0.24),
-		2.3,
-		7.2
+		Vector3(0.0, 1.62 * scale_val, 0.0),
+		Color(1.0, 0.54, 0.26),
+		2.35,
+		7.2,
+		false
 	))
 	return post_root
 

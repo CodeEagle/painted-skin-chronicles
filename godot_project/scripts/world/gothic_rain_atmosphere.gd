@@ -1,11 +1,15 @@
 class_name GothicRainAtmosphere
 extends Node3D
 ## Rainy Ming-Qing Taiyuan Gothic Atmosphere Engine
-## Spawns 42 slanted 3D twilight rain streaks, 16 drifting ghost-emerald & vermilion lantern embers,
-## a fixed 36-puff 4-surface wet step dust pool, Scholar's Study interior, and Daoist Exorcism Brazier.
+## Spawns 42 slanted 3D twilight rain streaks, 14 expanding raindrop puddle ripple rings,
+## 6 drifting low-lying translucent ground mist sheets, 16 drifting ghost-emerald & vermilion
+## lantern embers, a fixed 36-puff 4-surface wet step dust pool, Scholar's Study interior,
+## and Daoist Exorcism Brazier.
 ## Strictly obeys HD2D-MAT-01 (roughness >= 0.95, TEXTURE_FILTER_NEAREST) & HD2D-EXPORT-IO-01.
 
 const RAIN_STREAK_COUNT: int = 42
+const RIPPLE_COUNT: int = 14
+const MIST_SHEET_COUNT: int = 6
 const EMBER_COUNT: int = 16
 const DUST_POOL_SIZE: int = 36
 
@@ -16,15 +20,20 @@ var _rng := RandomNumberGenerator.new()
 var _elapsed: float = 0.0
 
 var _rain_root := Node3D.new()
+var _ripple_root := Node3D.new()
+var _mist_root := Node3D.new()
 var _ember_root := Node3D.new()
 var _dust_root := Node3D.new()
 
 var _rain_streaks: Array[Dictionary] = []
+var _ripples: Array[Dictionary] = []
+var _mist_sheets: Array[Dictionary] = []
 var _embers: Array[Dictionary] = []
 var _dust_pool: Array[Dictionary] = []
 var _dust_cursor: int = 0
 
 var _rain_mat: StandardMaterial3D = null
+var _mist_tex: ImageTexture = null
 var _animated_flames: Array[Dictionary] = []
 var _brazier_sparks: Array[Dictionary] = []
 var _initialized_roots: bool = false
@@ -41,9 +50,13 @@ func _ensure_roots() -> void:
 		return
 	_initialized_roots = true
 	_rain_root.name = "RainStreaks"
+	_ripple_root.name = "PuddleRipples"
+	_mist_root.name = "GroundMistSheets"
 	_ember_root.name = "DriftingEmbers"
 	_dust_root.name = "StepDustPool"
 	add_child(_rain_root)
+	add_child(_ripple_root)
+	add_child(_mist_root)
 	add_child(_ember_root)
 	add_child(_dust_root)
 
@@ -66,18 +79,26 @@ func setup_biome(biome: String, bounds_min: Vector3, bounds_max: Vector3) -> voi
 
 	for c in _rain_root.get_children():
 		c.queue_free()
+	for c in _ripple_root.get_children():
+		c.queue_free()
+	for c in _mist_root.get_children():
+		c.queue_free()
 	for c in _ember_root.get_children():
 		c.queue_free()
 	_rain_streaks.clear()
+	_ripples.clear()
+	_mist_sheets.clear()
 	_embers.clear()
 
 	_spawn_rain_streaks()
+	_spawn_puddle_ripples()
+	_spawn_ground_mist_sheets()
 	_spawn_drifting_embers()
 
 
 func _spawn_rain_streaks() -> void:
 	var streak_mesh := BoxMesh.new()
-	streak_mesh.size = Vector3(0.018, 0.78, 0.018)
+	streak_mesh.size = Vector3(0.018, 0.85, 0.018)
 
 	_rain_mat = StandardMaterial3D.new()
 	_rain_mat.roughness = 0.98
@@ -88,14 +109,14 @@ func _spawn_rain_streaks() -> void:
 	_rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_rain_mat.no_depth_test = false
 
-	var base_color := Color(0.64, 0.78, 0.94, 0.34)
+	var base_color := Color(0.66, 0.78, 0.94, 0.34)
 	match _biome:
 		"sanctum":
 			base_color = Color(0.48, 0.80, 0.82, 0.30)
 		"road":
-			base_color = Color(0.58, 0.75, 0.92, 0.36)
+			base_color = Color(0.60, 0.76, 0.92, 0.34)
 		"title":
-			base_color = Color(0.68, 0.80, 0.95, 0.30)
+			base_color = Color(0.68, 0.80, 0.95, 0.32)
 		_:
 			base_color = Color(0.66, 0.78, 0.94, 0.34)
 	_rain_mat.albedo_color = base_color
@@ -126,6 +147,148 @@ func _spawn_rain_streaks() -> void:
 			"speed": _rng.randf_range(speed_min, speed_max),
 			"wind_x": _rng.randf_range(1.65, 2.35),
 			"wind_z": _rng.randf_range(0.18, 0.45),
+		})
+
+
+func _spawn_puddle_ripples() -> void:
+	## 14 expanding raindrop puddle ripple rings on wet flagstones (y = 0.025)
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.22
+	ring_mesh.outer_radius = 0.265
+	ring_mesh.rings = 16
+	ring_mesh.ring_segments = 6
+
+	var base_col := Color(0.72, 0.84, 0.96, 0.42)
+	match _biome:
+		"sanctum":
+			base_col = Color(0.46, 0.86, 0.82, 0.38)
+		"road":
+			base_col = Color(0.64, 0.82, 0.94, 0.44)
+		"title":
+			base_col = Color(0.74, 0.84, 0.96, 0.38)
+		_:
+			base_col = Color(0.72, 0.84, 0.96, 0.42)
+
+	var span_x := (_bounds_max.x - _bounds_min.x) * 0.72
+	var center_x := (_bounds_min.x + _bounds_max.x) * 0.5
+	var span_z := (_bounds_max.z - _bounds_min.z) * 0.70
+	var center_z := (_bounds_min.z + _bounds_max.z) * 0.5
+
+	for i in range(RIPPLE_COUNT):
+		var mi := MeshInstance3D.new()
+		mi.name = "PuddleRipple_%02d" % i
+		mi.mesh = ring_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = base_col
+		mat.roughness = 0.98
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.0
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mi.material_override = mat
+
+		# Deterministic staggered placement across wet flagstones
+		var frac_x := fposmod(float(i) * 0.6180339 + 0.13, 1.0) - 0.5
+		var frac_z := fposmod(float(i) * 0.3819660 + 0.27, 1.0) - 0.5
+		mi.position = Vector3(
+			center_x + frac_x * span_x,
+			0.025,
+			center_z + frac_z * span_z
+		)
+		var init_cycle := float(i) / float(RIPPLE_COUNT)
+		var init_r := lerpf(0.24, 1.38, init_cycle)
+		mi.scale = Vector3(init_r, 0.06, init_r)
+		_ripple_root.add_child(mi)
+
+		_ripples.append({
+			"node": mi,
+			"mat": mat,
+			"cycle": init_cycle,
+			"speed": 0.58 + fposmod(float(i) * 0.17, 0.34),
+			"max_scale": 1.15 + fposmod(float(i) * 0.23, 0.55),
+			"base_color": base_col,
+		})
+
+
+func _ensure_mist_texture() -> ImageTexture:
+	if _mist_tex != null:
+		return _mist_tex
+	var sz := 48
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var half := float(sz - 1) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var nx := (float(x) - half) / half
+			var ny := (float(y) - half) / half
+			var r2 := nx * nx + ny * ny * 1.35
+			var falloff := exp(-r2 * 3.4) * clampf(1.0 - r2, 0.0, 1.0)
+			var wisp := 0.84 + 0.16 * sin(nx * 4.5 + ny * 3.0)
+			# Subtle Octopath pixel-art stepped softness
+			var a := floorf(clampf(falloff * wisp, 0.0, 1.0) * 10.0) / 10.0
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	_mist_tex = ImageTexture.create_from_image(img)
+	return _mist_tex
+
+
+func _spawn_ground_mist_sheets() -> void:
+	## 6 drifting low-lying translucent ground mist sheets (y = 0.25..0.55) over canal & road
+	var mist_tex := _ensure_mist_texture()
+	var mist_col := Color(0.52, 0.68, 0.82, 0.16)
+	match _biome:
+		"road":
+			mist_col = Color(0.42, 0.72, 0.70, 0.19)
+		"sanctum":
+			mist_col = Color(0.36, 0.74, 0.68, 0.20)
+		"title":
+			mist_col = Color(0.54, 0.68, 0.84, 0.15)
+		_:
+			mist_col = Color(0.50, 0.68, 0.80, 0.16)
+
+	var span_x := _bounds_max.x - _bounds_min.x
+	var span_z := (_bounds_max.z - _bounds_min.z) * 0.74
+	var center_z := (_bounds_min.z + _bounds_max.z) * 0.5
+
+	for i in range(MIST_SHEET_COUNT):
+		var mi := MeshInstance3D.new()
+		mi.name = "GroundMistSheet_%02d" % i
+		var pm := PlaneMesh.new()
+		var w := 5.8 + fposmod(float(i) * 1.35, 3.2)
+		var d := 3.4 + fposmod(float(i) * 0.95, 2.2)
+		pm.size = Vector2(w, d)
+		mi.mesh = pm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = mist_tex
+		mat.albedo_color = mist_col
+		mat.roughness = 0.98
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.0
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		mi.material_override = mat
+
+		var frac_x := float(i) / float(MIST_SHEET_COUNT)
+		var base_x := _bounds_min.x + frac_x * span_x
+		var base_y := lerpf(0.25, 0.55, fposmod(float(i) * 0.37, 1.0))
+		var base_z := center_z + (fposmod(float(i) * 0.618, 1.0) - 0.5) * span_z
+		mi.position = Vector3(base_x, base_y, base_z)
+		_mist_root.add_child(mi)
+
+		_mist_sheets.append({
+			"node": mi,
+			"mat": mat,
+			"base_y": base_y,
+			"base_z": base_z,
+			"drift_x": 0.42 + fposmod(float(i) * 0.19, 0.36),
+			"phase": float(i) * (TAU / float(MIST_SHEET_COUNT)),
+			"base_color": mist_col,
 		})
 
 
@@ -540,7 +703,7 @@ func build_study_interior(pavilion_pos: Vector3) -> Node3D:
 	return root
 
 
-func build_daoist_brazier(pos: Vector3) -> Node3D:
+func build_daoist_brazier(pos: Vector3, cast_shadows: bool = false) -> Node3D:
 	## Carved stone exorcism brazier with glowing cinnabar-amber flames, rising sparks & warm firelight.
 	var root := Node3D.new()
 	root.name = "DaoistExorcismBrazier"
@@ -656,7 +819,8 @@ func build_daoist_brazier(pos: Vector3) -> Node3D:
 		Vector3(0.0, 1.85, 0.0),
 		Color(1.0, 0.56, 0.24),
 		2.85,
-		8.8
+		8.8,
+		cast_shadows
 	)
 	fire_light.name = "BrazierOmniLight"
 	root.add_child(fire_light)
@@ -682,7 +846,7 @@ func _process(delta: float) -> void:
 	# 1. Animate 42 slanted twilight rain streaks
 	var rain_mult := 0.28 if reduced else 1.0
 	if _rain_mat != null:
-		_rain_mat.albedo_color.a = 0.20 if reduced else (0.30 if _biome == "title" or _biome == "sanctum" else 0.35)
+		_rain_mat.albedo_color.a = 0.18 if reduced else (0.30 if _biome == "title" or _biome == "sanctum" else 0.34)
 
 	for s in _rain_streaks:
 		var mi: MeshInstance3D = s["node"]
@@ -698,6 +862,40 @@ func _process(delta: float) -> void:
 			mi.position.z = _rng.randf_range(_bounds_min.z, _bounds_max.z)
 		elif mi.position.x < _bounds_min.x - 1.5:
 			mi.position.x = _bounds_max.x + 1.0
+
+	# 1b. Animate 14 expanding raindrop puddle ripple rings (pauses/slows under reduced_motion)
+	var ripple_mult := 0.14 if reduced else 1.0
+	for r in _ripples:
+		var rmi: MeshInstance3D = r["node"]
+		var rmat: StandardMaterial3D = r["mat"]
+		if not is_instance_valid(rmi):
+			continue
+		var cyc: float = fposmod(float(r["cycle"]) + dt * float(r["speed"]) * ripple_mult, 1.0)
+		r["cycle"] = cyc
+		var max_sc: float = float(r["max_scale"])
+		var cur_r: float = lerpf(0.22, max_sc, cyc)
+		rmi.scale = Vector3(cur_r, 0.06, cur_r)
+		var fade_in := clampf(cyc / 0.18, 0.0, 1.0)
+		var fade_out := clampf((1.0 - cyc) / 0.82, 0.0, 1.0)
+		var bcol: Color = r["base_color"]
+		rmat.albedo_color = Color(bcol.r, bcol.g, bcol.b, bcol.a * fade_in * fade_out * (0.60 if reduced else 1.0))
+
+	# 1c. Animate 6 drifting low-lying translucent ground mist sheets
+	var mist_mult := 0.24 if reduced else 1.0
+	for m in _mist_sheets:
+		var mmi: MeshInstance3D = m["node"]
+		var mmat: StandardMaterial3D = m["mat"]
+		if not is_instance_valid(mmi):
+			continue
+		mmi.position.x += float(m["drift_x"]) * mist_mult * dt
+		if mmi.position.x > _bounds_max.x + 2.5:
+			mmi.position.x = _bounds_min.x - 2.5
+		var ph: float = float(m["phase"])
+		mmi.position.y = float(m["base_y"]) + sin(_elapsed * 0.45 + ph) * (0.015 if reduced else 0.045)
+		mmi.position.z = float(m["base_z"]) + cos(_elapsed * 0.28 + ph) * (0.08 if reduced else 0.32)
+		var mcol: Color = m["base_color"]
+		var breathe := 0.84 + 0.16 * sin(_elapsed * 0.55 + ph)
+		mmat.albedo_color = Color(mcol.r, mcol.g, mcol.b, mcol.a * breathe)
 
 	# 2. Animate 16 drifting ghost-emerald & vermilion lantern embers
 	var ember_amp := 0.35 if reduced else 1.0

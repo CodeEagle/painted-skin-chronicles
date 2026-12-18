@@ -18,3 +18,11 @@
   - `ludus_v6_triangulation_audit.py --strict`: **PASS** (`0` issues).
   - Playwright Chromium WebGL2 (`http://127.0.0.1:8091/index.html`, live `W+A` 8-dir walk behind stone bridge): **`0` console errors**, crisp 2px golden occluded silhouette verified on BOTH Metal 4.0 and WebGL2!
 - Codified all universal upgrades into `LUDUS-HARNESS v6.8` (51/51 CI tests PASS).
+
+## Round 4 — Octopath-Grade HD-2D Visual Leap (`LUDUS-HARNESS v7.0`) & Claude Opus 5.5 Cinema Polish
+- Generated artist seamless pixel-art textures (rain-wet cobblestones, carved Ming-Qing timber-lattice plaster, curved clay barrel tiles, and moonlit misty mountain/pagoda night horizon) and compiled full 4-map pixel PBR sets (`albedo + _normal + _roughness + _ao`) with selective rain-puddle wetness sheen via `hd2d_pbr_pixel_foundry.py`.
+- Upgraded Blender 5.1 foundry to multi-part swept curved-eave architecture (`飞檐翘角`, wooden window mullions, sculpted rounded silk lanterns with tassels) + 2 new prop `.glb` assets (`hd2d_market_stall.glb`, `hd2d_stone_lantern_prop.glb`).
+- Upgraded Godot 4.8 rendering with SSAO, Volumetric Fog, cross-renderer additive volumetric light shafts (`volumetric_light_beam.gdshader`), Octopath sparkling reflective pixel water (`hd2d_water.gdshader`), 14 expanding raindrop puddle ripples, 6 low-lying ground mist sheets, shadow-casting hero lanterns, foreground bokeh framing curbs/stone lanterns, and grounded actor contact shadows.
+- Overhauled Battle UI to authentic Octopath presentation: top-left mini-portrait turn-order bar, world-space projected floating Boss Shield Crest + color-coded Weakness Pills + HP bar, and diamond BP pips (`◆`/`◇`).
+- Integrated Claude Opus 5.5's literary & cinema direction: authentic Pu Songling dialogue revisions (incl. restoring `"恍惚若梦，但觉腹隐痛耳"` before `《异史氏曰》`), torn-paper lattice peephole vignette during `window_peek_climax`, and vermilion-seal silent classical caption cards with BGM ducking.
+- **Round 4 Verification**: `hd2d_godot_gate.py --strict --commercial` **PASS (`0` issues, `0` warnings)**, `V70_TRIANGULATION_REPORT_R4.md` **PASS (`0` issues)**, Playwright Chromium WebGL2 (`title` / `act1_market` / `battle`) **`0` console errors**, and `LUDUS-HARNESS v7.0` **53/53 CI tests PASS**.
