@@ -112,7 +112,7 @@ func _build_diorama() -> void:
 	))
 
 	# 2. Split Matte Rain-Slick Flagstone Plazas cleanly around the visible recessed canal (x in [-3.4, +0.6])
-	var west_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.2, 6.0, 1.0))
+	var west_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.5, 5.6, 1.0))
 	west_stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
 	var west_bank := MeshInstance3D.new()
 	west_bank.name = "TitleWestBankPlaza"
@@ -123,7 +123,7 @@ func _build_diorama() -> void:
 	west_bank.material_override = west_stone_mat
 	add_child(west_bank)
 
-	var east_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.9, 6.0, 1.0))
+	var east_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.1, 5.6, 1.0))
 	east_stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
 	var east_courtyard := MeshInstance3D.new()
 	east_courtyard.name = "TitleEastCourtyardPlaza"

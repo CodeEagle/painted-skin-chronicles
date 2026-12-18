@@ -37,13 +37,13 @@ func set_lens_mode(mode: String, is_mobile: bool = false, _is_web: bool = false)
 
 	match mode:
 		"overworld":
-			_mat.set_shader_parameter("top_blur_end", 0.32 if is_mobile else 0.34)
-			_mat.set_shader_parameter("bottom_blur_start", 0.74 if is_mobile else 0.72)
-			_mat.set_shader_parameter("top_blur_frac", 0.020 if is_mobile else 0.022)
-			_mat.set_shader_parameter("bottom_blur_frac", 0.022 if is_mobile else 0.024)
+			_mat.set_shader_parameter("top_blur_end", 0.33 if is_mobile else 0.35)
+			_mat.set_shader_parameter("bottom_blur_start", 0.73 if is_mobile else 0.71)
+			_mat.set_shader_parameter("top_blur_frac", 0.025 if is_mobile else 0.028)
+			_mat.set_shader_parameter("bottom_blur_frac", 0.027 if is_mobile else 0.030)
 			_mat.set_shader_parameter("bokeh_highlight_boost", 0.22)
-			_mat.set_shader_parameter("edge_vignette", 0.14)
-			_mat.set_shader_parameter("radial_vignette", 0.22)
+			_mat.set_shader_parameter("edge_vignette", 0.16)
+			_mat.set_shader_parameter("radial_vignette", 0.24)
 			_rect.visible = true
 		"battle":
 			_mat.set_shader_parameter("top_blur_end", 0.24)

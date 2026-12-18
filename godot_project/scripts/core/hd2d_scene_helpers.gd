@@ -39,17 +39,21 @@ static func enforce_matte_nearest_recursive(node: Node) -> void:
 						sm = _matte_mat_cache[src_rid]
 					else:
 						sm = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-						# HD2D-MAT-01 + v7.5 Mobile WebGL2 1-Sample Albedo Fast Path (zero normal/ao/roughness stalls on phone GPUs)
-						sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+						# HD2D-MAT-01b (v7.7): 3D environment meshes MUST use mipmapped anisotropic filtering
+						# (NEVER bare TEXTURE_FILTER_NEAREST) to eliminate oblique camera aliasing & shimmering!
+						sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 						sm.metallic = 0.0
 						if sm.roughness_texture == null:
 							sm.roughness = maxf(0.92, sm.roughness)
 							sm.metallic_specular = 0.04
 						else:
 							sm.roughness = 1.0
-							sm.metallic_specular = 0.42
+							sm.metallic_specular = 0.14
 						if sm.normal_enabled:
-							sm.normal_scale = maxf(1.25, sm.normal_scale)
+							if OS.has_feature("web"):
+								sm.normal_enabled = false
+							else:
+								sm.normal_scale = minf(sm.normal_scale, 0.45)
 						var is_cutout := (
 							sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
 							or sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -71,13 +75,27 @@ static func load_pixel_texture(res_path: String) -> Texture2D:
 	return tex
 
 
+static func calc_world_uv_repeat(
+	plane_size_m: Vector2,
+	tex: Texture2D,
+	target_px_per_m: float = 64.0
+) -> Vector3:
+	## Aligns 3D ground/wall texel density to character sprite texel density (~64 px/m)
+	## so oblique diorama stone never exceeds Nyquist frequency!
+	var tex_w := float(tex.get_width()) if tex != null and tex.get_width() > 0 else 256.0
+	var tex_h := float(tex.get_height()) if tex != null and tex.get_height() > 0 else 256.0
+	var rep_x := maxf(0.25, (plane_size_m.x * target_px_per_m) / tex_w)
+	var rep_y := maxf(0.25, (plane_size_m.y * target_px_per_m) / tex_h)
+	return Vector3(rep_x, rep_y, 1.0)
+
+
 static func make_matte_ground_material(
 	tex_res_path: String,
 	uv_repeat: Vector3 = Vector3(12, 12, 1),
-	normal_scale: float = 1.45,
+	normal_scale: float = 0.35,
 	enable_wet_sheen: bool = true
 ) -> StandardMaterial3D:
-	## v7.0 Octopath Pixel PBR Material Builder: wires albedo + companion `_normal.png` + `_roughness.png` + `_ao.png`!
+	## v7.7 Octopath Anti-Aliased Pixel PBR Material Builder: mipmaps + anisotropy + low-specular caps!
 	var mat := StandardMaterial3D.new()
 	var tex := load_pixel_texture(tex_res_path)
 	if tex != null:
@@ -85,12 +103,12 @@ static func make_matte_ground_material(
 
 	var stem := tex_res_path.get_basename()
 	var norm_path := stem + "_normal.png"
-	if ResourceLoader.exists(norm_path):
+	if (not OS.has_feature("web")) and ResourceLoader.exists(norm_path):
 		var ntex := load_pixel_texture(norm_path)
 		if ntex != null:
 			mat.normal_enabled = true
 			mat.normal_texture = ntex
-			mat.normal_scale = normal_scale
+			mat.normal_scale = minf(normal_scale, 0.45)
 
 	var rough_path := stem + "_roughness.png"
 	if enable_wet_sheen and ResourceLoader.exists(rough_path):
@@ -100,7 +118,7 @@ static func make_matte_ground_material(
 			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 			mat.roughness = 1.0
 			mat.metallic = 0.0
-			mat.metallic_specular = 0.48
+			mat.metallic_specular = 0.14
 		else:
 			mat.roughness = 0.96
 			mat.metallic = 0.0
@@ -117,9 +135,9 @@ static func make_matte_ground_material(
 			mat.ao_enabled = true
 			mat.ao_texture = aotex
 			mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-			mat.ao_light_affect = 0.55
+			mat.ao_light_affect = 0.45
 
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_scale = uv_repeat
 	return mat
 
@@ -151,21 +169,21 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 		env.sky = make_morning_dawn_sky()
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_sky_contribution = 0.24
-		env.ambient_light_color = Color(0.60, 0.52, 0.38)
-		env.ambient_light_energy = 0.50
+		env.ambient_light_color = Color(0.54, 0.48, 0.37)
+		env.ambient_light_energy = 0.38
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 0.98
+		env.tonemap_exposure = 0.79
 
 		env.adjustment_enabled = true
 		env.adjustment_brightness = 1.01
-		env.adjustment_contrast = 1.07
-		env.adjustment_saturation = 1.15
+		env.adjustment_contrast = 1.00
+		env.adjustment_saturation = 1.14
 
 		if not OS.has_feature("web"):
 			env.ssao_enabled = true
 			env.ssao_radius = 0.70
-			env.ssao_intensity = 1.35
-			env.ssao_power = 1.35
+			env.ssao_intensity = 0.80
+			env.ssao_power = 1.25
 			env.volumetric_fog_enabled = true
 			env.volumetric_fog_density = 0.0024
 			env.volumetric_fog_albedo = Color(0.38, 0.42, 0.50)
@@ -191,18 +209,18 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.04 if not is_boss_sanctum else 1.00
 
-	# HD2D-LIGHT-HIER-01 (v7.2): Preserve rich sprite crimsons/golds (>=0.85 sat) & crisp crevice SSAO!
+	# HD2D-LIGHT-HIER-01 (v7.7): Preserve rich sprite crimsons/golds & calm anti-aliased contrast (<=1.00)
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.04
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.90 if not is_boss_sanctum else 0.90
+	env.adjustment_brightness = 1.03
+	env.adjustment_contrast = 1.00
+	env.adjustment_saturation = 0.92 if not is_boss_sanctum else 0.92
 
-	# Octopath Screen-Space Ambient Occlusion (crisp diorama crevices, zero muddy halo!)
+	# Octopath Screen-Space Ambient Occlusion (crisp diorama crevices, zero harsh seam outlining!)
 	if not OS.has_feature("web"):
 		env.ssao_enabled = true
 		env.ssao_radius = 0.72
-		env.ssao_intensity = 1.15
-		env.ssao_power = 1.35
+		env.ssao_intensity = 0.80
+		env.ssao_power = 1.25
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_density = 0.020 if not is_boss_sanctum else 0.026
 		env.volumetric_fog_albedo = Color(0.28, 0.34, 0.42) if not is_boss_sanctum else Color(0.18, 0.34, 0.30)
@@ -292,7 +310,7 @@ static func spawn_morning_sky_backdrop(
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = tex
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.roughness = 0.98
 	mat.metallic = 0.0
 	mat.disable_fog = true
@@ -348,7 +366,7 @@ static func spawn_horizon_backdrop(
 	if tex != null:
 		mat.albedo_texture = tex
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.disable_fog = true
 	mi.material_override = mat
 	return mi

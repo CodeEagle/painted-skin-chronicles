@@ -219,7 +219,7 @@ func _build_environment_and_diorama() -> void:
 		add_child(grass_bank)
 
 	# Rain-slicked central temple road flagstones split into South & North banks around the visible stream!
-	var south_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 3.3, 1.0))
+	var south_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 2.0, 1.0))
 	south_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
 	var south_road := MeshInstance3D.new()
 	south_road.name = "TempleStoneRoadSouth"
@@ -231,7 +231,7 @@ func _build_environment_and_diorama() -> void:
 	add_child(south_road)
 	HD2DPhysicsBoundaryKit.add_walkable_floor_slab(self, "SouthRoadWalkableFloor", Vector3(0.0, 0.0, 6.45), 14.0, 10.1)
 
-	var north_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 3.1, 1.0))
+	var north_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 1.9, 1.0))
 	north_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
 	var north_road := MeshInstance3D.new()
 	north_road.name = "TempleStoneRoadNorth"
@@ -278,7 +278,7 @@ func _build_environment_and_diorama() -> void:
 	add_child(stream)
 
 	# Carved Stone Stream Embankment Curbs at z = +1.48 and z = -2.08
-	var curb_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(12.0, 0.5, 1.0))
+	var curb_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(7.2, 0.5, 1.0))
 	curb_mat.albedo_color = Color(0.52, 0.58, 0.66)
 	var curb_mesh := BoxMesh.new()
 	curb_mesh.size = Vector3(36.0, 0.42, 0.32)
@@ -467,14 +467,14 @@ func _build_offering_chest() -> void:
 	wood_mat.roughness = 0.97
 	wood_mat.metallic = 0.0
 	wood_mat.metallic_specular = 0.02
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var iron_mat := StandardMaterial3D.new()
 	iron_mat.albedo_color = Color(0.22, 0.25, 0.30)
 	iron_mat.roughness = 0.96
 	iron_mat.metallic = 0.0
 	iron_mat.metallic_specular = 0.02
-	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var clasp_mat := StandardMaterial3D.new()
 	clasp_mat.albedo_color = Color(0.92, 0.74, 0.34)
@@ -482,7 +482,7 @@ func _build_offering_chest() -> void:
 	clasp_mat.emission = Color(0.95, 0.72, 0.28)
 	clasp_mat.emission_energy_multiplier = 0.85
 	clasp_mat.roughness = 0.96
-	clasp_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	clasp_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var body := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -547,7 +547,7 @@ func _build_exorcism_stele() -> void:
 	stone_mat.roughness = 0.98
 	stone_mat.metallic = 0.0
 	stone_mat.metallic_specular = 0.02
-	stone_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	stone_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var rune_mat := StandardMaterial3D.new()
 	rune_mat.albedo_color = Color(0.22, 0.58, 0.48)
@@ -555,7 +555,7 @@ func _build_exorcism_stele() -> void:
 	rune_mat.emission = Color(0.18, 0.56, 0.46)
 	rune_mat.emission_energy_multiplier = 0.55
 	rune_mat.roughness = 0.96
-	rune_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	rune_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var plinth := MeshInstance3D.new()
 	var plm := BoxMesh.new()
@@ -600,7 +600,7 @@ func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
 		wood_mat.albedo_texture = wtex
 	wood_mat.albedo_color = Color(0.26, 0.22, 0.24)
 	wood_mat.roughness = 0.98
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.22, 2.25, 0.22)
@@ -658,7 +658,7 @@ func _build_diegetic_perimeter_barriers() -> void:
 		wood_mat.albedo_texture = wtex
 	wood_mat.albedo_color = Color(0.30, 0.23, 0.19)
 	wood_mat.roughness = 0.97
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var hedge_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(3.0, 1.0, 1.0), 1.0, false)
 	hedge_mat.albedo_color = Color(0.24, 0.34, 0.28)
 

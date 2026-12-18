@@ -215,7 +215,7 @@ func _build_environment_and_diorama() -> void:
 	_moon_light = DirectionalLight3D.new()
 	_moon_light.name = "TaiyuanMoonlight"
 	_moon_light.light_color = Color(1.0, 0.89, 0.64)
-	_moon_light.light_energy = 1.88
+	_moon_light.light_energy = 1.24
 	_moon_light.shadow_enabled = true
 	_moon_light.shadow_bias = 0.04
 	_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
@@ -238,8 +238,8 @@ func _build_environment_and_diorama() -> void:
 	add_child(_morning_sky_backdrop)
 
 	# Split Flagstone Plaza cleanly around the recessed canal trench (x in [-5.0, -1.0])
-	_west_stone_mat = HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.8, 6.0, 1.0))
-	_west_stone_mat.albedo_color = Color(1.02, 0.98, 0.91)
+	_west_stone_mat = HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 5.6, 1.0))
+	_west_stone_mat.albedo_color = Color(0.78, 0.75, 0.69)
 	var west_bank := MeshInstance3D.new()
 	west_bank.name = "MarketWestBankPlaza"
 	var wbm := PlaneMesh.new()
@@ -250,8 +250,8 @@ func _build_environment_and_diorama() -> void:
 	add_child(west_bank)
 	HD2DPhysicsBoundaryKit.add_walkable_floor_slab(self, "WestBankWalkableFloor", Vector3(-10.5, 0.0, 0.0), 11.0, 28.0)
 
-	_east_stone_mat = HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(4.2, 6.0, 1.0))
-	_east_stone_mat.albedo_color = Color(1.02, 0.98, 0.91)
+	_east_stone_mat = HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.4, 5.6, 1.0))
+	_east_stone_mat.albedo_color = Color(0.78, 0.75, 0.69)
 	var east_courtyard := MeshInstance3D.new()
 	east_courtyard.name = "MarketEastCourtyardPlaza"
 	var ecm := PlaneMesh.new()
@@ -561,7 +561,7 @@ func _make_foliage_palette() -> Dictionary:
 		fm.roughness = 0.95
 		fm.metallic = 0.0
 		fm.metallic_specular = 0.04
-		fm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		fm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		flower_mats.append(fm)
 
 	return {"bushes": bush_mats, "flowers": flower_mats}
@@ -577,7 +577,7 @@ func _build_foreground_embankment() -> void:
 	var bank_grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(5.0, 2.2, 1.0), 1.35, false)
 	bank_grass_mat.albedo_color = Color(0.52, 0.56, 0.27)
 
-	var earth_face_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(6.0, 1.4, 1.0), 1.45, false)
+	var earth_face_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.6, 1.0, 1.0), 0.35, false)
 	earth_face_mat.albedo_color = Color(0.46, 0.36, 0.26)
 
 	var stake_mat := StandardMaterial3D.new()
@@ -587,7 +587,7 @@ func _build_foreground_embankment() -> void:
 	stake_mat.albedo_color = Color(0.44, 0.32, 0.22)
 	stake_mat.roughness = 0.96
 	stake_mat.metallic = 0.0
-	stake_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	stake_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# Stepped grassy foreground terraces on both sides of the canal (strictly South of z = 6.15 curb barrier)
 	for side_spec in [
@@ -760,9 +760,9 @@ func _build_northern_village_terrace() -> void:
 	log_mat.albedo_color = Color(0.46, 0.34, 0.23)
 	log_mat.roughness = 0.96
 	log_mat.metallic = 0.0
-	log_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	log_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-	var riser_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(12.0, 1.2, 1.0), 1.4, false)
+	var riser_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(6.5, 0.9, 1.0), 0.35, false)
 	riser_mat.albedo_color = Color(0.56, 0.48, 0.38)
 
 	# 1) Lower stepped hillside terrace (z = -8.4..-11.6, top at y = +0.85)
@@ -924,7 +924,7 @@ func _build_morning_pollen_motes() -> void:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.roughness = 0.98
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mats.append(m)
 
 	for i in range(22):
@@ -1154,13 +1154,13 @@ func _build_town_micro_props() -> void:
 	wood_mat.roughness = 0.96
 	wood_mat.metallic = 0.0
 	wood_mat.metallic_specular = 0.04
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var gold_trim_mat := StandardMaterial3D.new()
 	gold_trim_mat.albedo_color = Color(0.86, 0.68, 0.30)
 	gold_trim_mat.roughness = 0.85
 	gold_trim_mat.metallic = 0.0
-	gold_trim_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	gold_trim_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# 1) Two swaying vertical embroidered cloth shop banners
 	var banner_specs := [
@@ -1216,7 +1216,7 @@ func _build_town_micro_props() -> void:
 		cloth_mat.roughness = 0.95
 		cloth_mat.metallic = 0.0
 		cloth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		cloth_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		cloth_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 		var cloth := MeshInstance3D.new()
 		var cm := BoxMesh.new()
@@ -1264,12 +1264,12 @@ func _build_town_micro_props() -> void:
 		roof_mat.albedo_texture = rtex
 	roof_mat.albedo_color = Color(0.42, 0.48, 0.56)
 	roof_mat.roughness = 0.97
-	roof_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	roof_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var paper_mat := StandardMaterial3D.new()
 	paper_mat.albedo_color = Color(0.86, 0.80, 0.66)
 	paper_mat.roughness = 0.96
-	paper_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	paper_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var post_m := BoxMesh.new()
 	post_m.size = Vector3(0.14, 2.35, 0.14)
@@ -1404,7 +1404,7 @@ func _build_diegetic_perimeter_barriers() -> void:
 		wood_mat.albedo_texture = wtex
 	wood_mat.albedo_color = Color(0.36, 0.27, 0.21)
 	wood_mat.roughness = 0.96
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# Helper closure to build a Ming-Qing white-plaster courtyard garden wall coupled 1:1 with StaticBody3D
 	var add_courtyard_wall := func(wall_name: String, p0: Vector3, p1: Vector3, wall_h: float = 1.50) -> void:
@@ -1604,7 +1604,7 @@ func _build_window_peek_marker() -> void:
 	ring_mat.emission_energy_multiplier = 1.45
 	ring_mat.roughness = 0.98
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	ring_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	ring.material_override = ring_mat
 	ring.position = Vector3(0.0, 0.02, 0.0)
 	marker.add_child(ring)
@@ -1620,7 +1620,7 @@ func _build_window_peek_marker() -> void:
 	bmat.emission = Color(1.0, 0.58, 0.22)
 	bmat.emission_energy_multiplier = 2.1
 	bmat.roughness = 0.96
-	bmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	bmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_window_beacon.material_override = bmat
 	_window_beacon.position = Vector3(0.0, 1.35, 0.0)
 	_window_beacon.rotation_degrees = Vector3(0.0, 45.0, 0.0)
@@ -1644,7 +1644,7 @@ func _build_north_ghost_gate() -> void:
 	wood_mat.roughness = 0.98
 	wood_mat.metallic = 0.0
 	wood_mat.metallic_specular = 0.02
-	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var roof_mat := StandardMaterial3D.new()
 	var rtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_roof_slate.png")
@@ -1652,7 +1652,7 @@ func _build_north_ghost_gate() -> void:
 		roof_mat.albedo_texture = rtex
 	roof_mat.albedo_color = Color(0.42, 0.48, 0.56)
 	roof_mat.roughness = 0.98
-	roof_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	roof_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var jade_mat := StandardMaterial3D.new()
 	jade_mat.albedo_color = Color(0.26, 0.78, 0.62)
@@ -1660,7 +1660,7 @@ func _build_north_ghost_gate() -> void:
 	jade_mat.emission = Color(0.22, 0.76, 0.60)
 	jade_mat.emission_energy_multiplier = 1.05
 	jade_mat.roughness = 0.96
-	jade_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	jade_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	var pillar_m := BoxMesh.new()
 	pillar_m.size = Vector3(0.28, 3.2, 0.28)
@@ -1707,7 +1707,7 @@ func _build_north_ghost_gate() -> void:
 	smat.emission_energy_multiplier = 0.85
 	smat.roughness = 0.98
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	smat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	sigil.material_override = smat
 	sigil.position = Vector3(0.0, 0.02, 0.0)
 	gate.add_child(sigil)

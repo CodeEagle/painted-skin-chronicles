@@ -111,7 +111,7 @@ func _spawn_rain_streaks() -> void:
 	_rain_mat.roughness = 0.98
 	_rain_mat.metallic = 0.0
 	_rain_mat.metallic_specular = 0.0
-	_rain_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_rain_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_rain_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_rain_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_rain_mat.no_depth_test = false
@@ -195,7 +195,7 @@ func _spawn_puddle_ripples() -> void:
 		mat.roughness = 0.98
 		mat.metallic = 0.0
 		mat.metallic_specular = 0.0
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -279,7 +279,7 @@ func _spawn_ground_mist_sheets() -> void:
 		mat.roughness = 0.98
 		mat.metallic = 0.0
 		mat.metallic_specular = 0.0
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -315,7 +315,7 @@ func _spawn_drifting_embers() -> void:
 	ghost_mat.roughness = 0.98
 	ghost_mat.metallic = 0.0
 	ghost_mat.metallic_specular = 0.0
-	ghost_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	ghost_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	var vermilion_mat := StandardMaterial3D.new()
@@ -326,7 +326,7 @@ func _spawn_drifting_embers() -> void:
 	vermilion_mat.roughness = 0.98
 	vermilion_mat.metallic = 0.0
 	vermilion_mat.metallic_specular = 0.0
-	vermilion_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	vermilion_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	vermilion_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 	var ghost_ratio := 0.45
@@ -384,7 +384,7 @@ func _init_dust_pool() -> void:
 		mat.roughness = 0.98
 		mat.metallic = 0.0
 		mat.metallic_specular = 0.0
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = Color(0.68, 0.76, 0.86, 0.0)
 		mi.material_override = mat
@@ -484,7 +484,7 @@ func _make_matte_mat(color: Color, tex_path: String = "", uv_scale: Vector3 = Ve
 	mat.roughness = 0.97
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.02
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if emit_energy > 0.0:
 		mat.emission_enabled = true
 		mat.emission = emissive

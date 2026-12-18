@@ -588,8 +588,8 @@ func _get_battle_slots(party_count: int) -> Array[Vector3]:
 	]
 
 
-func _make_stage_stone_mat(albedo_tint: Color, uv_scale: Vector3, tex_path: String = "res://assets/textures/hd2d/px_stone_flag.png", wet_sheen: bool = true) -> StandardMaterial3D:
-	var mat := HD2DSceneHelpers.make_matte_ground_material(tex_path, uv_scale, 1.65, wet_sheen)
+func _make_stage_stone_mat(albedo_tint: Color, uv_scale: Vector3, tex_path: String = "res://assets/textures/hd2d/px_sanctum_floor.png", wet_sheen: bool = false) -> StandardMaterial3D:
+	var mat := HD2DSceneHelpers.make_matte_ground_material(tex_path, uv_scale, 0.35, wet_sheen)
 	mat.albedo_color = albedo_tint
 	return mat
 
@@ -631,7 +631,7 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 	iron_mat.albedo_color = Color(0.11, 0.12, 0.15)
 	iron_mat.roughness = 0.88
 	iron_mat.metallic = 0.18
-	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# Wrought-iron tripod stand (3 splayed dark iron legs + hammered bowl — zero cement pillar!)
 	var leg_m := CylinderMesh.new()
@@ -784,7 +784,7 @@ func _build_sanctum_stage() -> void:
 	# 1. Dramatic low-angle warm-ochre shadow-casting DirectionalLight3D (chiaroscuro parity with Ref 2!)
 	var key_dir := DirectionalLight3D.new()
 	key_dir.light_color = Color(1.0, 0.92, 0.78)
-	key_dir.light_energy = 0.96
+	key_dir.light_energy = 0.82
 	key_dir.rotation_degrees = Vector3(-26.0, -38.0, 0.0)
 	key_dir.shadow_enabled = true
 	key_dir.shadow_opacity = 0.92
@@ -796,11 +796,11 @@ func _build_sanctum_stage() -> void:
 	_stage_spotlight = SpotLight3D.new()
 	_stage_spotlight.position = Vector3(-0.35, 9.4, 2.4)
 	_stage_spotlight.light_color = Color(1.0, 0.94, 0.82)
-	_stage_spotlight.light_energy = 6.8
-	_stage_spotlight.spot_range = 18.5
-	_stage_spotlight.spot_angle = 36.0
-	_stage_spotlight.spot_angle_attenuation = 1.85
-	_stage_spotlight.spot_attenuation = 1.12
+	_stage_spotlight.light_energy = 8.6
+	_stage_spotlight.spot_range = 18.0
+	_stage_spotlight.spot_angle = 33.0
+	_stage_spotlight.spot_angle_attenuation = 2.05
+	_stage_spotlight.spot_attenuation = 1.14
 	_stage_spotlight.shadow_enabled = not OS.has_feature("web")
 	_stage_spotlight.light_volumetric_fog_energy = 2.1
 	stage_root.add_child(_stage_spotlight)
@@ -808,11 +808,11 @@ func _build_sanctum_stage() -> void:
 
 	# Focused center floor pool bounce (warm dusty stone spotlight on BOTH Desktop & Mobile!)
 	_stage_pool_omni = OmniLight3D.new()
-	_stage_pool_omni.position = Vector3(-0.3, 2.8, 0.2)
+	_stage_pool_omni.position = Vector3(-0.3, 2.6, 0.2)
 	_stage_pool_omni.light_color = Color(1.0, 0.92, 0.78)
-	_stage_pool_omni.light_energy = 3.8
-	_stage_pool_omni.omni_range = 10.5
-	_stage_pool_omni.omni_attenuation = 1.50
+	_stage_pool_omni.light_energy = 4.2
+	_stage_pool_omni.omni_range = 9.2
+	_stage_pool_omni.omni_attenuation = 1.85
 	_stage_pool_omni.light_volumetric_fog_energy = 1.15
 	stage_root.add_child(_stage_pool_omni)
 
@@ -820,7 +820,7 @@ func _build_sanctum_stage() -> void:
 	var back_rim := SpotLight3D.new()
 	back_rim.position = Vector3(0.6, 8.0, -0.8)
 	back_rim.light_color = Color(0.50, 0.68, 0.86)
-	back_rim.light_energy = 2.6
+	back_rim.light_energy = 2.7
 	back_rim.spot_range = 19.5
 	back_rim.spot_angle = 54.0
 	back_rim.spot_angle_attenuation = 1.55
@@ -834,15 +834,15 @@ func _build_sanctum_stage() -> void:
 		wall_wash.light_color = Color(0.48, 0.66, 0.86)
 		wall_wash.light_energy = 2.2
 		wall_wash.omni_range = 16.5
-		wall_wash.omni_attenuation = 1.25
+		wall_wash.omni_attenuation = 1.28
 		stage_root.add_child(wall_wash)
 
-	# 3. Wide Dusty-Stone Flagstone Battle Floor (48x38m, warm earthy dusty sandstone!)
+	# 3. Wide Dusty-Sandstone Cavern Battle Floor (48x38m, Octopath organic packed earth — ZERO tile grid!)
 	var floor_mat := _make_stage_stone_mat(
-		Color(0.88, 0.81, 0.68),
-		Vector3(14.0, 10.0, 1.0),
-		"res://assets/textures/hd2d/px_stone_flag.png",
-		true
+		Color(0.95, 0.90, 0.79),
+		Vector3(8.0, 6.0, 1.0),
+		"res://assets/textures/hd2d/px_sanctum_floor.png",
+		false
 	)
 	var floor_mi := MeshInstance3D.new()
 	var floor_pm := PlaneMesh.new()
@@ -885,12 +885,12 @@ func _build_sanctum_stage() -> void:
 	# 6. Organic Mossy Wet Rocky Foreground Sill (z = +4.8 .. +6.6 -> soft near-DoF bokeh, zero flat black bar!)
 	var fg_rock_mat := _make_stage_stone_mat(
 		Color(0.26, 0.32, 0.30),
-		Vector3(2.2, 2.2, 1.0),
-		"res://assets/textures/hd2d/px_stone_flag.png",
-		true
+		Vector3(2.0, 2.0, 1.0),
+		"res://assets/textures/hd2d/px_sanctum_floor.png",
+		false
 	)
-	fg_rock_mat.roughness = 0.64
-	fg_rock_mat.metallic_specular = 0.38
+	fg_rock_mat.roughness = 0.84
+	fg_rock_mat.metallic_specular = 0.14
 
 	# Organic staggered low rounded stones across bottom edge (leaving natural openings!)
 	for i in range(13):
