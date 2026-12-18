@@ -30,6 +30,13 @@ const STELE_POS := Vector3(4.5, 0.0, -4.4)
 const SOUTH_GATE_POS := Vector3(0.0, 0.2, 7.6)
 const NORTH_GATE_POS := Vector3(0.0, 0.2, -7.8)
 
+# Stream & 90-degree Arched Stone Bridge physics constants (exact match to hd2d_stone_bridge.glb at scale 1.0)
+const BRIDGE_X: float = 0.0
+const BRIDGE_Z: float = -0.3
+const BRIDGE_SCALE: float = 1.0
+const BRIDGE_HALF_SPAN: float = 3.60
+const BRIDGE_WALK_HALF_W: float = 1.15
+
 var _camera_rig: HD2DCameraRig
 var _atmo: GothicRainAtmosphere
 var _dialogue_ui: RPGDialogueShopUI
@@ -43,6 +50,7 @@ var _elapsed: float = 0.0
 
 # Act-aware Iron-Crown Daoist NPC beside Brazier
 var _npc_daoist: HD2DAnimatedActor = null
+var _npc_daoist_blocker: StaticBody3D = null
 
 # Roaming field ghosts (Millington perception + 0.55s '!' telegraph)
 var _ghosts: Array[Dictionary] = []
@@ -185,49 +193,95 @@ func _build_environment_and_diorama() -> void:
 		Vector2(50.0, 27.0)
 	))
 
-	# Outer misty dark grass terrain
-	var grass_base := MeshInstance3D.new()
-	var gbm := PlaneMesh.new()
-	gbm.size = Vector2(36.0, 32.0)
-	grass_base.mesh = gbm
-	var grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(14, 14, 1))
+	# Outer misty dark grass banks split cleanly around the recessed stream trench (z in [-2.05, +1.45])
+	var grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(14.0, 6.5, 1.0))
 	grass_mat.albedo_color = Color(0.54, 0.64, 0.58)
-	grass_base.material_override = grass_mat
-	add_child(grass_base)
+	for gspec in [["GrassBankSouth", Vector3(0.0, -0.015, 8.95)], ["GrassBankNorth", Vector3(0.0, -0.015, -9.55)]]:
+		var grass_bank := MeshInstance3D.new()
+		grass_bank.name = str(gspec[0])
+		var gbm := PlaneMesh.new()
+		gbm.size = Vector2(36.0, 15.0)
+		grass_bank.mesh = gbm
+		grass_bank.position = gspec[1]
+		grass_bank.material_override = grass_mat
+		add_child(grass_bank)
 
-	# Rain-slicked central temple road flagstones (natural cobblestone UV scale 3.5x7.0 + PBR wet sheen!)
-	var road := MeshInstance3D.new()
-	road.name = "TempleStoneRoad"
-	var rm := PlaneMesh.new()
-	rm.size = Vector2(10.8, 22.0)
-	road.mesh = rm
-	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 7.0, 1.0))
-	stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
-	road.material_override = stone_mat
-	road.position = Vector3(0.0, 0.02, 0.0)
-	add_child(road)
+	# Rain-slicked central temple road flagstones split into South & North banks around the visible stream!
+	var south_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 3.3, 1.0))
+	south_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
+	var south_road := MeshInstance3D.new()
+	south_road.name = "TempleStoneRoadSouth"
+	var srm := PlaneMesh.new()
+	srm.size = Vector2(10.8, 10.1)
+	south_road.mesh = srm
+	south_road.material_override = south_stone_mat
+	south_road.position = Vector3(0.0, 0.0, 6.45)
+	add_child(south_road)
+	HD2DPhysicsBoundaryKit.add_walkable_floor_slab(self, "SouthRoadWalkableFloor", Vector3(0.0, 0.0, 6.45), 14.0, 10.1)
 
-	# Misty Stream crossing horizontally at z = -0.3 under the Arched Stone Bridge
+	var north_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.5, 3.1, 1.0))
+	north_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
+	var north_road := MeshInstance3D.new()
+	north_road.name = "TempleStoneRoadNorth"
+	var nrm := PlaneMesh.new()
+	nrm.size = Vector2(10.8, 9.5)
+	north_road.mesh = nrm
+	north_road.material_override = north_stone_mat
+	north_road.position = Vector3(0.0, 0.0, -6.75)
+	add_child(north_road)
+	HD2DPhysicsBoundaryKit.add_walkable_floor_slab(self, "NorthRoadWalkableFloor", Vector3(0.0, 0.0, -6.75), 14.0, 9.5)
+
+	# Dark sunken stream bed beneath translucent shimmering water
+	var stream_bed := MeshInstance3D.new()
+	stream_bed.name = "DesolateStreamBed"
+	var sbed_m := PlaneMesh.new()
+	sbed_m.size = Vector2(36.0, 4.2)
+	stream_bed.mesh = sbed_m
+	stream_bed.position = Vector3(0.0, -0.40, BRIDGE_Z)
+	var sbed_mat := StandardMaterial3D.new()
+	sbed_mat.albedo_color = Color(0.03, 0.06, 0.09)
+	sbed_mat.roughness = 0.98
+	sbed_mat.metallic = 0.0
+	stream_bed.material_override = sbed_mat
+	add_child(stream_bed)
+
+	# Recessed Sparkling Stream (y = -0.20, z in [-2.05, +1.45]) rotated 90 deg so shoreline foam hugs both banks!
 	var stream := MeshInstance3D.new()
 	stream.name = "DesolateMistyStream"
 	var sm := PlaneMesh.new()
-	sm.size = Vector2(34.0, 3.6)
+	sm.size = Vector2(3.8, 36.0)
 	stream.mesh = sm
-	stream.position = Vector3(0.0, 0.03, -0.3)
+	stream.position = Vector3(0.0, -0.20, BRIDGE_Z)
+	stream.rotation_degrees.y = 90.0
 	var water_shader := ResourceLoader.load("res://shaders/hd2d_water.gdshader") as Shader
 	if water_shader != null:
 		var wmat := ShaderMaterial.new()
 		wmat.shader = water_shader
-		wmat.set_shader_parameter("deep_color", Color(0.07, 0.15, 0.21, 0.94))
+		wmat.set_shader_parameter("deep_color", Color(0.05, 0.11, 0.18, 0.95))
+		wmat.set_shader_parameter("shallow_color", Color(0.09, 0.19, 0.26, 0.95))
 		wmat.set_shader_parameter("foam_color", Color(0.32, 0.72, 0.66, 0.94))
-		wmat.set_shader_parameter("pixel_steps", 48.0)
+		wmat.set_shader_parameter("lantern_reflect_color", Color(1.0, 0.66, 0.34, 1.0))
+		wmat.set_shader_parameter("pixel_steps", 56.0)
 		stream.material_override = wmat
 	add_child(stream)
 
-	# Arched Stone Bridge rotated 90 deg so travelers cross North-South cleanly!
-	var bridge := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_stone_bridge.glb", Vector3(1.16, 1.16, 1.16))
+	# Carved Stone Stream Embankment Curbs at z = +1.48 and z = -2.08
+	var curb_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(12.0, 0.5, 1.0))
+	curb_mat.albedo_color = Color(0.52, 0.58, 0.66)
+	var curb_mesh := BoxMesh.new()
+	curb_mesh.size = Vector3(36.0, 0.42, 0.32)
+	for cspec in [["StreamEmbankmentSouth", 1.48], ["StreamEmbankmentNorth", -2.08]]:
+		var curb := MeshInstance3D.new()
+		curb.name = str(cspec[0])
+		curb.mesh = curb_mesh
+		curb.material_override = curb_mat
+		curb.position = Vector3(0.0, -0.13, float(cspec[1]))
+		add_child(curb)
+
+	# Arched Stone Bridge rotated 90 deg at scale 1.0 (flush ramps z in [-3.90, +3.30], 0.00m foot-sink!)
+	var bridge := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_stone_bridge.glb", Vector3(BRIDGE_SCALE, BRIDGE_SCALE, BRIDGE_SCALE))
 	bridge.name = "TempleRoadBridge"
-	bridge.position = Vector3(0.0, 0.0, -0.3)
+	bridge.position = Vector3(BRIDGE_X, 0.0, BRIDGE_Z)
 	bridge.rotation_degrees.y = 90.0
 	add_child(bridge)
 
@@ -256,19 +310,28 @@ func _build_environment_and_diorama() -> void:
 	distant_shrine.position = Vector3(-5.8, 0.0, -10.6)
 	add_child(distant_shrine)
 
-	# Gothic Rain Atmosphere + Shadow-Casting Daoist Exorcism Brazier at Vector3(-3.6, 0.0, 5.2)
+	# Gothic Rain Atmosphere + Shadow-Casting Daoist Exorcism Brazier coupled 1:1 with StaticBody3D barrier
 	_atmo = GothicRainAtmosphere.new()
 	_atmo.name = "RoadRainAtmosphere"
 	add_child(_atmo)
 	_atmo.setup_biome("road", Vector3(-11.0, 0.0, -10.5), Vector3(11.0, 8.2, 9.5))
-	add_child(_atmo.build_daoist_brazier(BRAZIER_POS, true))
+	var brazier := _atmo.build_daoist_brazier(BRAZIER_POS, true)
+	brazier.position = Vector3.ZERO
+	HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+		self,
+		brazier,
+		Vector3(1.42, 1.35, 1.42),
+		Transform3D(Basis.IDENTITY, BRAZIER_POS)
+	)
 
-	# Sculpted Eastern Stone Lanterns lining the temple road + foreground flanking lanterns
+	# Sculpted Eastern Stone Lanterns lining the temple road + foreground flanking lanterns (solid 1:1 barriers)
 	for lp in [Vector3(-4.8, 0.0, 2.2), Vector3(4.8, 0.0, 2.0), Vector3(-4.6, 0.0, -3.4), Vector3(4.6, 0.0, -6.2)]:
-		add_child(_build_stone_lantern_prop(lp, 1.0, 2.15, 7.0))
+		var lp_prop := _build_stone_lantern_prop(lp, 1.0, 2.15, 7.0)
+		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, lp_prop, Vector3(0.54, 2.15, 0.54), Transform3D(Basis.IDENTITY, lp))
 
 	for fg_lp in [Vector3(-5.2, 0.0, 6.8), Vector3(5.2, 0.0, 6.8)]:
-		add_child(_build_stone_lantern_prop(fg_lp, 0.95, 2.35, 7.4))
+		var fg_prop := _build_stone_lantern_prop(fg_lp, 0.95, 2.35, 7.4)
+		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, fg_prop, Vector3(0.52, 2.10, 0.52), Transform3D(Basis.IDENTITY, fg_lp))
 
 	# 2 Volumetric Moonlight & Ghost-Mist Light Shafts
 	var bridge_moonbeam := HD2DSceneHelpers.spawn_volumetric_beam(
@@ -299,14 +362,61 @@ func _build_environment_and_diorama() -> void:
 	# Ancient Exorcism Stele (restrained glow)
 	_build_exorcism_stele()
 
-	# South Gate (Return to Market) & North Gate (Enter Boss Courtyard)
+	# South Gate (Return to Market) & North Gate (Enter Boss Courtyard) + Physical Area3D Exit Triggers + Diegetic Barriers
 	_build_gate_marker("SouthMarketGate", SOUTH_GATE_POS, Color(1.0, 0.64, 0.28))
 	_build_gate_marker("NorthBossGate", NORTH_GATE_POS, Color(0.92, 0.28, 0.24))
 
+	var south_exit_trigger := HD2DPhysicsBoundaryKit.add_zone_exit_trigger(
+		self,
+		"SouthMarketGateExitTrigger",
+		Vector3(SOUTH_GATE_POS.x, 0.0, SOUTH_GATE_POS.z),
+		Vector3(6.6, 2.2, 1.4)
+	)
+	south_exit_trigger.body_entered.connect(_on_south_gate_body_entered)
 
-func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0, energy: float = 2.15, range_m: float = 7.0) -> Node3D:
+	var north_exit_trigger := HD2DPhysicsBoundaryKit.add_zone_exit_trigger(
+		self,
+		"NorthBossGateExitTrigger",
+		Vector3(NORTH_GATE_POS.x, 0.0, NORTH_GATE_POS.z),
+		Vector3(3.4, 2.2, 1.4)
+	)
+	north_exit_trigger.body_entered.connect(_on_north_gate_body_entered)
+
+	_build_diegetic_perimeter_barriers()
+
+
+func _on_south_gate_body_entered(body: Node3D) -> void:
+	if _capture_frozen or _portal_cooldown > 0.0 or _heroes.is_empty():
+		return
+	if body != _heroes[0]["holder"]:
+		return
+	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
+	if not _hud_visible or modal_open or (get_tree() != null and get_tree().paused):
+		return
+	_portal_cooldown = 1.0
+	if AudioSynth != null:
+		AudioSynth.play_ui_tick()
+	return_to_market.emit()
+
+
+func _on_north_gate_body_entered(body: Node3D) -> void:
+	if _capture_frozen or _portal_cooldown > 0.0 or _heroes.is_empty():
+		return
+	if body != _heroes[0]["holder"]:
+		return
+	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
+	if not _hud_visible or modal_open or (get_tree() != null and get_tree().paused):
+		return
+	_portal_cooldown = 1.0
+	if AudioSynth != null:
+		AudioSynth.play_boost_chime(1)
+	enter_boss_courtyard.emit()
+	enter_boss_sanctum.emit()
+
+
+func _build_stone_lantern_prop(_pos: Vector3, scale_val: float = 1.0, energy: float = 2.15, range_m: float = 7.0) -> Node3D:
 	var root := Node3D.new()
-	root.position = pos
+	root.name = "RoadStoneLanternProp"
 
 	var lantern_glb := HD2DSceneHelpers.load_glb_matte(
 		"res://assets/models/hd2d_stone_lantern_prop.glb",
@@ -328,9 +438,6 @@ func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0, energy: flo
 func _build_offering_chest() -> void:
 	var chest := Node3D.new()
 	chest.name = "IronStrappedOfferingChest"
-	chest.position = CHEST_POS
-	chest.rotation_degrees.y = -24.0
-	add_child(chest)
 
 	var wood_mat := StandardMaterial3D.new()
 	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
@@ -402,13 +509,13 @@ func _build_offering_chest() -> void:
 		_chest_lid.rotation_degrees.x = -76.0
 		_chest_light.light_energy = 0.25
 
+	var chest_xform := Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-24.0), 0.0)), CHEST_POS)
+	HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, chest, Vector3(1.00, 0.72, 0.68), chest_xform)
+
 
 func _build_exorcism_stele() -> void:
 	var stele := Node3D.new()
 	stele.name = "AncientExorcismStele"
-	stele.position = STELE_POS
-	stele.rotation_degrees.y = -18.0
-	add_child(stele)
 
 	var stone_mat := StandardMaterial3D.new()
 	var stex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_stone_flag.png")
@@ -454,6 +561,9 @@ func _build_exorcism_stele() -> void:
 
 	stele.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.5, 0.55), Color(0.24, 0.68, 0.56), 0.70, 4.0))
 
+	var stele_xform := Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-18.0), 0.0)), STELE_POS)
+	HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, stele, Vector3(1.26, 2.55, 0.84), stele_xform)
+
 
 func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
 	var gate := Node3D.new()
@@ -469,37 +579,221 @@ func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
 	wood_mat.roughness = 0.98
 	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
-	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = Color(col.r, col.g, col.b, 0.45)
-	glow_mat.emission_enabled = true
-	glow_mat.emission = col
-	glow_mat.emission_energy_multiplier = 1.35
-	glow_mat.roughness = 0.98
-	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glow_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
 	var pm := BoxMesh.new()
 	pm.size = Vector3(0.22, 2.25, 0.22)
 	var span_x := 3.55 if pos.z > 0.0 else 1.85
 	for px in [-span_x, span_x]:
 		var p := MeshInstance3D.new()
+		p.name = "%s_Post_%s" % [node_name, "W" if px < 0.0 else "E"]
 		p.mesh = pm
 		p.material_override = wood_mat
-		p.position = Vector3(px, 1.125, 0.0)
-		gate.add_child(p)
+		p.position = Vector3(0.0, 1.125, 0.0)
+		HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+			gate,
+			p,
+			Vector3(0.24, 2.25, 0.24),
+			Transform3D(Basis.IDENTITY, Vector3(px, 0.0, 0.0))
+		)
 
+	# Subtle Octopath-authentic glowing rune-ring portal sigil (replaces flat solid cylinder)
 	var ring := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 1.05
-	rm.bottom_radius = 1.05
-	rm.height = 0.03
-	rm.radial_segments = 16
-	ring.mesh = rm
-	ring.material_override = glow_mat
-	ring.position = Vector3(0.0, 0.03, 0.0)
+	var qm := QuadMesh.new()
+	qm.size = Vector2(2.35, 2.35)
+	ring.mesh = qm
+	ring.rotation_degrees.x = -90.0
+	ring.position = Vector3(0.0, 0.035, 0.0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rune_shader := ResourceLoader.load("res://shaders/boost_aura.gdshader") as Shader
+	if rune_shader != null:
+		var smat := ShaderMaterial.new()
+		smat.shader = rune_shader
+		smat.set_shader_parameter("ring_color", Color(col.r, col.g, col.b, 0.42))
+		smat.set_shader_parameter("boost_level", 0.75)
+		ring.material_override = smat
 	gate.add_child(ring)
 
-	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 2.2, 7.0))
+	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 1.55, 6.4))
+
+
+func _build_diegetic_perimeter_barriers() -> void:
+	## ZERO INVISIBLE WALLS: Physical timber-and-stone trail fences, weathered temple north walls,
+	## low south gate stone curbs, and riverside stone bollards + guardrails coupled 1:1 with StaticBody3D!
+	var root := Node3D.new()
+	root.name = "RoadDiegeticPerimeterBarriers"
+	add_child(root)
+
+	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(1.5, 0.6, 1.0))
+	stone_mat.albedo_color = Color(0.54, 0.60, 0.68)
+	var plaster_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_plaster_timber.png", Vector3(2.5, 1.0, 1.0), 1.1, false)
+	plaster_mat.albedo_color = Color(0.68, 0.70, 0.72)
+	var slate_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_roof_slate.png", Vector3(3.0, 0.6, 1.0), 1.2, false)
+	slate_mat.albedo_color = Color(0.36, 0.42, 0.50)
+	var wood_mat := StandardMaterial3D.new()
+	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
+	if wtex != null:
+		wood_mat.albedo_texture = wtex
+	wood_mat.albedo_color = Color(0.30, 0.23, 0.19)
+	wood_mat.roughness = 0.97
+	wood_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var hedge_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(3.0, 1.0, 1.0), 1.0, false)
+	hedge_mat.albedo_color = Color(0.24, 0.34, 0.28)
+
+	# 1) East & West Road Timber-and-Stone Post-and-Rail Fences + Low Pine/Bamboo Hedges (x = +-6.25)
+	var post_m := BoxMesh.new()
+	post_m.size = Vector3(0.24, 0.88, 0.24)
+	for side_idx in range(2):
+		var side_x: float = -6.25 if side_idx == 0 else 6.25
+		var side_tag: String = "West" if side_idx == 0 else "East"
+		var z_spans := [[-8.15, -2.18], [1.58, 7.95]]
+		for seg_idx in range(z_spans.size()):
+			var z_span: Array = z_spans[seg_idx]
+			var z0: float = float(z_span[0])
+			var z1: float = float(z_span[1])
+			var span_len: float = z1 - z0
+			var z_mid: float = (z0 + z1) * 0.5
+
+			var fence_vis := Node3D.new()
+			fence_vis.name = "RoadFence_%s_%d" % [side_tag, seg_idx]
+
+			for ry in [0.38, 0.72]:
+				var rail := MeshInstance3D.new()
+				var rm := BoxMesh.new()
+				rm.size = Vector3(0.10, 0.09, span_len)
+				rail.mesh = rm
+				rail.material_override = wood_mat
+				rail.position = Vector3(0.0, ry, 0.0)
+				fence_vis.add_child(rail)
+
+			var hedge := MeshInstance3D.new()
+			var hm := BoxMesh.new()
+			hm.size = Vector3(0.55, 0.52, span_len)
+			hedge.mesh = hm
+			hedge.material_override = hedge_mat
+			hedge.position = Vector3(signf(side_x) * 0.42, 0.26, 0.0)
+			fence_vis.add_child(hedge)
+
+			var steps: int = maxi(2, int(round(span_len / 1.65)))
+			for si in range(steps + 1):
+				var pz := lerpf(z0, z1, float(si) / float(steps)) - z_mid
+				var post := MeshInstance3D.new()
+				post.mesh = post_m
+				post.material_override = stone_mat
+				post.position = Vector3(0.0, 0.44, pz)
+				fence_vis.add_child(post)
+
+			HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+				root,
+				fence_vis,
+				Vector3(0.32, 0.88, span_len + 0.24),
+				Transform3D(Basis.IDENTITY, Vector3(side_x, 0.0, z_mid))
+			)
+
+	# 2) North Desolate Temple Garden Wall flanking NorthBossGate (z = -8.15, open ONLY at x in [-1.85, +1.85])
+	var north_spans := [[-6.25, -1.85], [1.85, 6.25]]
+	for nw_idx in range(north_spans.size()):
+		var x_span: Array = north_spans[nw_idx]
+		var x0: float = float(x_span[0])
+		var x1: float = float(x_span[1])
+		var w: float = x1 - x0
+		var cx: float = (x0 + x1) * 0.5
+
+		var wall_vis := Node3D.new()
+		wall_vis.name = "NorthTempleWall_%d" % nw_idx
+
+		var plinth := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(w + 0.12, 0.34, 0.46)
+		plinth.mesh = pm
+		plinth.material_override = stone_mat
+		plinth.position = Vector3(0.0, 0.17, 0.0)
+		wall_vis.add_child(plinth)
+
+		var wall := MeshInstance3D.new()
+		var wm := BoxMesh.new()
+		wm.size = Vector3(w, 1.24, 0.34)
+		wall.mesh = wm
+		wall.material_override = plaster_mat
+		wall.position = Vector3(0.0, 0.96, 0.0)
+		wall_vis.add_child(wall)
+
+		var cap := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(w + 0.20, 0.16, 0.56)
+		cap.mesh = cm
+		cap.material_override = slate_mat
+		cap.position = Vector3(0.0, 1.64, 0.0)
+		wall_vis.add_child(cap)
+
+		HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+			root,
+			wall_vis,
+			Vector3(w + 0.12, 1.72, 0.48),
+			Transform3D(Basis.IDENTITY, Vector3(cx, 0.0, -8.15))
+		)
+
+	# 3) Low South Gate Stone Curbs flanking SouthMarketGate (z = +7.95, open ONLY at x in [-3.55, +3.55])
+	var south_spans := [[-6.25, -3.55], [3.55, 6.25]]
+	for sc_idx in range(south_spans.size()):
+		var x_span: Array = south_spans[sc_idx]
+		var x0: float = float(x_span[0])
+		var x1: float = float(x_span[1])
+		var w: float = x1 - x0
+		var cx: float = (x0 + x1) * 0.5
+
+		var curb := MeshInstance3D.new()
+		curb.name = "SouthGateCurb_%d" % sc_idx
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(w, 0.42, 0.48)
+		curb.mesh = cbm
+		curb.material_override = stone_mat
+		curb.position = Vector3(0.0, 0.21, 0.0)
+		HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+			root,
+			curb,
+			Vector3(w, 0.42, 0.48),
+			Transform3D(Basis.IDENTITY, Vector3(cx, 0.0, 7.95))
+		)
+
+	# 4) Low Stream Embankment Stone Bollards + Timber Guardrails (open ONLY at bridge ramps x in [-1.65, +1.65])
+	var bank_post_m := BoxMesh.new()
+	bank_post_m.size = Vector3(0.22, 0.70, 0.22)
+	for bank_idx in range(2):
+		var bank_z: float = 1.54 if bank_idx == 0 else -2.14
+		var bank_tag: String = "South" if bank_idx == 0 else "North"
+		var x_spans := [[-6.15, -1.65], [1.65, 6.15]]
+		for seg_idx in range(x_spans.size()):
+			var x_span: Array = x_spans[seg_idx]
+			var x0: float = float(x_span[0])
+			var x1: float = float(x_span[1])
+			var w: float = x1 - x0
+			var cx: float = (x0 + x1) * 0.5
+
+			var bank_vis := Node3D.new()
+			bank_vis.name = "StreamGuardrail_%s_%d" % [bank_tag, seg_idx]
+
+			var rail := MeshInstance3D.new()
+			var rm := BoxMesh.new()
+			rm.size = Vector3(w, 0.10, 0.10)
+			rail.mesh = rm
+			rail.material_override = wood_mat
+			rail.position = Vector3(0.0, 0.54, 0.0)
+			bank_vis.add_child(rail)
+
+			var steps: int = maxi(2, int(round(w / 1.55)))
+			for si in range(steps + 1):
+				var px := lerpf(x0, x1, float(si) / float(steps)) - cx
+				var post := MeshInstance3D.new()
+				post.mesh = bank_post_m
+				post.material_override = stone_mat
+				post.position = Vector3(px, 0.35, 0.0)
+				bank_vis.add_child(post)
+
+			HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+				root,
+				bank_vis,
+				Vector3(w + 0.22, 0.70, 0.28),
+				Transform3D(Basis.IDENTITY, Vector3(cx, 0.0, bank_z))
+			)
 
 
 func _make_nameplate_3d(text_str: String, color: Color = Color(0.98, 0.88, 0.56)) -> Label3D:
@@ -528,6 +822,8 @@ func _build_daoist_npc() -> void:
 	_npc_daoist.add_child(_make_nameplate_3d("铁冠道人", Color(0.98, 0.84, 0.46)))
 	_npc_daoist.visible = false
 	add_child(_npc_daoist)
+	_npc_daoist_blocker = HD2DPhysicsBoundaryKit.add_npc_blocker(self, DAOIST_SHRINE_POS, 0.34, 1.60, 0)
+	_npc_daoist_blocker.name = "RoadIronDaoist_BlockerBody"
 
 
 func _get_active_party_specs() -> Array[Dictionary]:
@@ -567,6 +863,26 @@ func _default_party_positions(count: int) -> Array[Vector3]:
 			]
 
 
+func _create_hero_entry(hid: String, frames_path: String, spawn_pos: Vector3, facing_dir8: String = "n") -> Dictionary:
+	var holder := HD2DPhysicsBoundaryKit.make_actor_body("HeroBody_%s" % hid, 0.26, 1.45)
+	var grounded_pos := spawn_pos
+	grounded_pos.y = _sample_surface_y(grounded_pos)
+	holder.position = grounded_pos
+	add_child(holder)
+
+	var actor := HD2DAnimatedActor.create_from_frames(frames_path, HERO_PIXEL_SIZE, HERO_WORLD_HEIGHT)
+	actor.name = "Sprite"
+	actor.set_facing_dir8(facing_dir8, "idle", true)
+	actor.enable_occluded_silhouette(Color(1.0, 0.82, 0.34, 0.94), 2.0)
+	holder.add_child(actor)
+
+	return {
+		"id": hid,
+		"holder": holder,
+		"actor": actor,
+	}
+
+
 func rebuild_active_party(preserve_pos: bool = false) -> void:
 	## Dynamically spawns active heroes from GameState.party (1, 2, or 4) with uniform 2.15m height
 	## and true 8-direction locomotion.
@@ -592,25 +908,18 @@ func rebuild_active_party(preserve_pos: bool = false) -> void:
 	for i in range(specs.size()):
 		var hid: String = str(specs[i]["id"])
 		var fpath: String = str(specs[i]["frames"])
-		var holder := Node3D.new()
-		holder.name = "RoadHero_%s" % hid
+		var spawn_pos: Vector3
 		if preserve_pos:
-			holder.position = saved_leader_pos + Vector3(0.0, 0.0, float(i) * FOLLOW_STAGGER_M * 0.65)
+			if i == 0:
+				spawn_pos = saved_leader_pos
+			elif not _trail_points.is_empty():
+				spawn_pos = _sample_trail_at_distance(FOLLOW_STAGGER_M * float(i))
+			else:
+				spawn_pos = saved_leader_pos + Vector3(0.0, 0.0, float(i) * FOLLOW_STAGGER_M * 0.65)
 		else:
-			holder.position = default_positions[mini(i, default_positions.size() - 1)]
-		add_child(holder)
-
-		var actor := HD2DAnimatedActor.create_from_frames(fpath, HERO_PIXEL_SIZE, HERO_WORLD_HEIGHT)
-		actor.name = "Sprite"
-		actor.set_facing_dir8(saved_dir8 if preserve_pos else "n", "idle", true)
-		actor.enable_occluded_silhouette(Color(1.0, 0.82, 0.34, 0.94), 2.0)
-		holder.add_child(actor)
-
-		_heroes.append({
-			"id": hid,
-			"holder": holder,
-			"actor": actor,
-		})
+			spawn_pos = default_positions[mini(i, default_positions.size() - 1)]
+		var entry := _create_hero_entry(hid, fpath, spawn_pos, saved_dir8 if preserve_pos else "n")
+		_heroes.append(entry)
 
 	var lead_pos: Vector3 = (_heroes[0]["holder"] as Node3D).position
 	_trail_points.clear()
@@ -638,6 +947,9 @@ func refresh_act_staging() -> void:
 		if show_daoist:
 			_npc_daoist.position = DAOIST_SHRINE_POS
 			_npc_daoist.set_facing_dir8("se", "idle", false)
+	if is_instance_valid(_npc_daoist_blocker):
+		_npc_daoist_blocker.position = DAOIST_SHRINE_POS
+		_npc_daoist_blocker.collision_layer = 1 if show_daoist else 0
 
 	_update_zone_plate_for_act(act_id, daoist_in_party)
 	_update_interact_prompt()
@@ -892,49 +1204,20 @@ func _show_toast(msg: String) -> void:
 	_toast_timer = 3.0
 
 
+func _sample_surface_y(pos: Vector3) -> float:
+	if absf(pos.z - BRIDGE_Z) < BRIDGE_HALF_SPAN and absf(pos.x - BRIDGE_X) <= BRIDGE_WALK_HALF_W + 0.25:
+		return HD2DSceneHelpers.sample_bridge_surface_y(pos.z - BRIDGE_Z, BRIDGE_SCALE)
+	return 0.0
+
+
 func _detect_surface(pos: Vector3) -> String:
-	if absf(pos.z + 0.3) < 1.85 and absf(pos.x) < 1.9:
-		return "wood"
-	if absf(pos.z + 0.3) < 2.2:
+	if absf(pos.z - BRIDGE_Z) < BRIDGE_HALF_SPAN and absf(pos.x - BRIDGE_X) <= BRIDGE_WALK_HALF_W + 0.25:
+		return "stone"
+	if pos.z > -2.25 and pos.z < 1.65:
 		return "water"
 	if absf(pos.x) > 5.2:
 		return "grass"
 	return "stone"
-
-
-func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
-	var p := Vector3(clampf(candidate.x, -6.2, 6.2), 0.0, clampf(candidate.z, -7.8, 7.6))
-
-	# Stream water barrier except across the arched bridge (x in [-1.65, 1.65])
-	var in_stream_z := (p.z > -1.95 and p.z < 1.35)
-	var on_bridge_x := (absf(p.x) <= 1.65)
-	if in_stream_z and not on_bridge_x:
-		if absf(prev_pos.z - 1.35) < absf(prev_pos.z - (-1.95)):
-			p.z = 1.35
-		else:
-			p.z = -1.95
-
-	# Keep slight clearance around solid props (brazier, chest, stele, and visible Daoist NPC)
-	var obstacles: Array = [[BRAZIER_POS, 0.95], [CHEST_POS, 0.85], [STELE_POS, 0.85]]
-	if is_instance_valid(_npc_daoist) and _npc_daoist.visible:
-		obstacles.append([DAOIST_SHRINE_POS, 0.78])
-
-	for obs in obstacles:
-		var opos: Vector3 = obs[0]
-		var rad: float = float(obs[1])
-		var dvec := Vector2(p.x - opos.x, p.z - opos.z)
-		var d := dvec.length()
-		if d < rad and d > 0.001:
-			var push := dvec.normalized() * rad
-			p.x = opos.x + push.x
-			p.z = opos.z + push.y
-
-	if in_stream_z and on_bridge_x:
-		var u := 1.0 - clampf(absf(p.z + 0.3) / 1.75, 0.0, 1.0)
-		p.y = 0.28 * sin(u * PI * 0.5)
-	else:
-		p.y = 0.0
-	return p
 
 
 func _update_interact_prompt() -> void:
@@ -1106,20 +1389,20 @@ func setup_capture_pose() -> void:
 	var hero_poses: Array[Vector3]
 	var hero_dirs: Array[String]
 	if _heroes.size() <= 1:
-		hero_poses = [Vector3(0.0, 0.0, 4.15)]
+		hero_poses = [Vector3(0.0, 0.0, 4.25)]
 		hero_dirs = ["nw"]
 	elif _heroes.size() == 2:
 		hero_poses = [
-			Vector3(-1.10, 0.0, 4.05),
-			Vector3(1.15, 0.0, 4.25),
+			Vector3(-1.10, 0.0, 4.15),
+			Vector3(1.15, 0.0, 4.45),
 		]
 		hero_dirs = ["ne", "nw"]
 	else:
 		hero_poses = [
-			Vector3(-1.75, 0.0, 4.05),
-			Vector3(-0.40, 0.0, 4.25),
-			Vector3(0.95, 0.0, 4.25),
-			Vector3(2.30, 0.0, 4.10),
+			Vector3(-1.75, 0.0, 4.15),
+			Vector3(-0.40, 0.0, 4.35),
+			Vector3(0.95, 0.0, 4.35),
+			Vector3(2.30, 0.0, 4.20),
 		]
 		hero_dirs = ["ne", "ne", "nw", "nw"]
 
@@ -1127,7 +1410,9 @@ func setup_capture_pose() -> void:
 		var holder: Node3D = _heroes[i]["holder"]
 		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
 		holder.visible = true
-		holder.position = hero_poses[i]
+		var hp := hero_poses[i]
+		hp.y = _sample_surface_y(hp)
+		holder.position = hp
 		actor.set_facing_dir8(hero_dirs[i], "idle", true)
 
 	for g in _ghosts:
@@ -1139,9 +1424,9 @@ func setup_capture_pose() -> void:
 		if is_instance_valid(alert_lbl):
 			alert_lbl.visible = false
 		if str(g["id"]) == "paper_wisp":
-			root.position = Vector3(3.55, 0.14, 1.35)
+			root.position = Vector3(3.55, 0.14, 2.15)
 		else:
-			root.position = Vector3(-2.85, 0.16, -1.65)
+			root.position = Vector3(-2.85, 0.16, -2.65)
 
 	if is_instance_valid(_camera_rig):
 		_camera_rig.clear_focus_rack()
@@ -1257,73 +1542,74 @@ func _process(delta: float) -> void:
 
 	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
 	var can_move := (not _capture_frozen) and _hud_visible and (not modal_open) and (get_tree() == null or not get_tree().paused)
-
 	var leader_holder: Node3D = _heroes[0]["holder"]
-	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
-
-	if not _capture_frozen:
-		var move_vec := Vector2.ZERO
-		if can_move:
-			move_vec = Vector2(
-				Input.get_axis("move_left", "move_right"),
-				Input.get_axis("move_up", "move_down")
-			)
-		if move_vec.length() > 1.0:
-			move_vec = move_vec.normalized()
-
-		var is_moving := move_vec.length() > 0.12
-		if is_moving:
-			var prev_pos := leader_holder.position
-			var next_pos := _clamp_walkable_position(
-				prev_pos + Vector3(move_vec.x, 0.0, move_vec.y) * MOVE_SPEED * delta,
-				prev_pos
-			)
-			var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
-			leader_holder.position = next_pos
-			leader_actor.update_locomotion(move_vec, true)
-
-			if step_delta > 0.001:
-				_trail_points.push_front(next_pos)
-				if _trail_points.size() > 180:
-					_trail_points.resize(180)
-				_step_dist_accum += step_delta
-				if _step_dist_accum >= STEP_DIST_INTERVAL:
-					_step_dist_accum = 0.0
-					var surf := _detect_surface(next_pos)
-					if AudioSynth != null:
-						AudioSynth.play_footstep(surf)
-					if is_instance_valid(_atmo):
-						_atmo.spawn_step_dust(next_pos, surf)
-		else:
-			leader_actor.update_locomotion(Vector2.ZERO, false)
-
-		for idx in range(1, _heroes.size()):
-			var desired_pos := _sample_trail_at_distance(FOLLOW_STAGGER_M * float(idx))
-			var h_holder: Node3D = _heroes[idx]["holder"]
-			var h_actor: HD2DAnimatedActor = _heroes[idx]["actor"]
-			var prev_h := h_holder.position
-			h_holder.position = prev_h.lerp(desired_pos, 1.0 - exp(-9.5 * delta))
-			var h_vel := h_holder.position - prev_h
-			var h_spd := Vector2(h_vel.x, h_vel.z).length() / maxf(delta, 0.001)
-			h_actor.update_locomotion(Vector2(h_vel.x, h_vel.z), h_spd > 0.35)
-
-		# Gate walk-in transitions
-		if can_move and _portal_cooldown <= 0.0:
-			var lp := leader_holder.position
-			if Vector2(lp.x - SOUTH_GATE_POS.x, lp.z - SOUTH_GATE_POS.z).length() < 1.15 and move_vec.y > 0.2:
-				_portal_cooldown = 1.0
-				if AudioSynth != null:
-					AudioSynth.play_ui_tick()
-				return_to_market.emit()
-			elif Vector2(lp.x - NORTH_GATE_POS.x, lp.z - NORTH_GATE_POS.z).length() < 1.15 and move_vec.y < -0.2:
-				_portal_cooldown = 1.0
-				if AudioSynth != null:
-					AudioSynth.play_boost_chime(1)
-				enter_boss_courtyard.emit()
-				enter_boss_sanctum.emit()
 
 	_update_roaming_ghosts(delta, leader_holder.position, can_move)
 	_update_interact_prompt()
+
+
+func _physics_process(delta: float) -> void:
+	if _capture_frozen or _heroes.is_empty():
+		return
+
+	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
+	var can_move := _hud_visible and (not modal_open) and (get_tree() == null or not get_tree().paused)
+
+	var leader_body := _heroes[0]["holder"] as CharacterBody3D
+	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
+	if leader_body == null:
+		return
+
+	var move_vec := Vector2.ZERO
+	if can_move:
+		move_vec = Vector2(
+			Input.get_axis("move_left", "move_right"),
+			Input.get_axis("move_up", "move_down")
+		)
+	if move_vec.length() > 1.0:
+		move_vec = move_vec.normalized()
+
+	var is_moving := move_vec.length() > 0.12
+	if is_moving:
+		leader_body.velocity.x = move_vec.x * MOVE_SPEED
+		leader_body.velocity.z = move_vec.y * MOVE_SPEED
+	else:
+		leader_body.velocity.x = 0.0
+		leader_body.velocity.z = 0.0
+
+	leader_body.velocity.y = -6.0 if leader_body.is_on_floor() else -16.0
+
+	var prev_pos := leader_body.position
+	leader_body.move_and_slide()
+	var next_pos := leader_body.position
+	var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
+
+	if is_moving:
+		leader_actor.update_locomotion(move_vec, true)
+		if step_delta > 0.001:
+			_trail_points.push_front(next_pos)
+			if _trail_points.size() > 180:
+				_trail_points.resize(180)
+			_step_dist_accum += step_delta
+			if _step_dist_accum >= STEP_DIST_INTERVAL:
+				_step_dist_accum = 0.0
+				var surf := _detect_surface(next_pos)
+				if AudioSynth != null:
+					AudioSynth.play_footstep(surf)
+				if is_instance_valid(_atmo):
+					_atmo.spawn_step_dust(next_pos, surf)
+	else:
+		leader_actor.update_locomotion(Vector2.ZERO, false)
+
+	for idx in range(1, _heroes.size()):
+		var desired_pos := _sample_trail_at_distance(FOLLOW_STAGGER_M * float(idx))
+		var h_holder: Node3D = _heroes[idx]["holder"]
+		var h_actor: HD2DAnimatedActor = _heroes[idx]["actor"]
+		var prev_h := h_holder.position
+		h_holder.position = prev_h.lerp(desired_pos, 1.0 - exp(-9.5 * delta))
+		var h_vel := h_holder.position - prev_h
+		var h_spd := Vector2(h_vel.x, h_vel.z).length() / maxf(delta, 0.001)
+		h_actor.update_locomotion(Vector2(h_vel.x, h_vel.z), h_spd > 0.35)
 
 
 func _sample_trail_at_distance(dist_m: float) -> Vector3:

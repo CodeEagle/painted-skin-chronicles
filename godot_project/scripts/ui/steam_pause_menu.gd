@@ -125,6 +125,13 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Do not hijack ESC during title screen or active cinema cutscenes
+	if not _is_open:
+		if GameState.current_scene_id == "title":
+			return
+		if get_parent() != null and get_parent().has_method("is_cutscene_playing"):
+			if bool(get_parent().call("is_cutscene_playing")):
+				return
 	# Global toggle via ESC or Gamepad Start
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey

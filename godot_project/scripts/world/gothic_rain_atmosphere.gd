@@ -775,29 +775,51 @@ func build_daoist_brazier(pos: Vector3, cast_shadows: bool = false) -> Node3D:
 	coals.position = Vector3(0.0, 1.08, 0.0)
 	root.add_child(coals)
 
-	# Layered cinnabar-amber flames
+	# Sculpted multi-tongue tapered cinnabar-amber flames (ZERO blocky cubes!)
 	var flame_outer := MeshInstance3D.new()
-	var f_out_mesh := BoxMesh.new()
-	f_out_mesh.size = Vector3(0.38, 0.58, 0.38)
+	var f_out_mesh := CylinderMesh.new()
+	f_out_mesh.top_radius = 0.02
+	f_out_mesh.bottom_radius = 0.25
+	f_out_mesh.height = 0.66
+	f_out_mesh.radial_segments = 6
 	flame_outer.mesh = f_out_mesh
 	flame_outer.material_override = outer_flame_mat
-	flame_outer.position = Vector3(0.0, 1.36, 0.0)
-	flame_outer.rotation_degrees = Vector3(0.0, 45.0, 0.0)
+	flame_outer.position = Vector3(0.0, 1.40, 0.0)
 	flame_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flame_outer)
 
 	var flame_inner := MeshInstance3D.new()
-	var f_in_mesh := BoxMesh.new()
-	f_in_mesh.size = Vector3(0.22, 0.40, 0.22)
+	var f_in_mesh := CylinderMesh.new()
+	f_in_mesh.top_radius = 0.015
+	f_in_mesh.bottom_radius = 0.14
+	f_in_mesh.height = 0.44
+	f_in_mesh.radial_segments = 6
 	flame_inner.mesh = f_in_mesh
 	flame_inner.material_override = inner_flame_mat
-	flame_inner.position = Vector3(0.0, 1.32, 0.0)
+	flame_inner.position = Vector3(0.0, 1.30, 0.0)
 	flame_inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flame_inner)
 
-	# Rising cinnabar sparks
+	for lick in [
+		[Vector3(-0.14, 1.28, 0.08), Vector3(12.0, 0.0, 18.0)],
+		[Vector3(0.15, 1.26, -0.06), Vector3(-10.0, 0.0, -16.0)],
+	]:
+		var side_lick := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.01
+		sm.bottom_radius = 0.11
+		sm.height = 0.36
+		sm.radial_segments = 5
+		side_lick.mesh = sm
+		side_lick.material_override = outer_flame_mat
+		side_lick.position = lick[0]
+		side_lick.rotation_degrees = lick[1]
+		side_lick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(side_lick)
+
+	# Rising slender cinnabar ember needles
 	var spark_mesh := BoxMesh.new()
-	spark_mesh.size = Vector3(0.055, 0.055, 0.055)
+	spark_mesh.size = Vector3(0.028, 0.11, 0.028)
 	for i in range(6):
 		var sp := MeshInstance3D.new()
 		sp.name = "BrazierSpark_%d" % i

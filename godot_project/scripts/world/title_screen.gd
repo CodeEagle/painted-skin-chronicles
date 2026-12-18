@@ -102,15 +102,28 @@ func _build_diorama() -> void:
 		Vector2(48.0, 26.0)
 	))
 
-	# 2. Matte Rain-Slick Flagstone Plaza (natural cobblestone UV scale 7x6 + PBR wet sheen!) + Grassy Outer Banks
-	var ground := MeshInstance3D.new()
-	var g_mesh := PlaneMesh.new()
-	g_mesh.size = Vector2(36.0, 28.0)
-	ground.mesh = g_mesh
-	var stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(7, 6, 1))
-	stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
-	ground.material_override = stone_mat
-	add_child(ground)
+	# 2. Split Matte Rain-Slick Flagstone Plazas cleanly around the visible recessed canal (x in [-3.4, +0.6])
+	var west_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.2, 6.0, 1.0))
+	west_stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
+	var west_bank := MeshInstance3D.new()
+	west_bank.name = "TitleWestBankPlaza"
+	var wbm := PlaneMesh.new()
+	wbm.size = Vector2(12.6, 28.0)
+	west_bank.mesh = wbm
+	west_bank.position = Vector3(-9.7, 0.0, 0.0)
+	west_bank.material_override = west_stone_mat
+	add_child(west_bank)
+
+	var east_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(3.9, 6.0, 1.0))
+	east_stone_mat.albedo_color = Color(0.76, 0.80, 0.88)
+	var east_courtyard := MeshInstance3D.new()
+	east_courtyard.name = "TitleEastCourtyardPlaza"
+	var ecm := PlaneMesh.new()
+	ecm.size = Vector2(15.4, 28.0)
+	east_courtyard.mesh = ecm
+	east_courtyard.position = Vector3(8.3, 0.0, 0.0)
+	east_courtyard.material_override = east_stone_mat
+	add_child(east_courtyard)
 
 	# Outer damp grass flanks
 	var grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(4, 10, 1))
@@ -124,24 +137,51 @@ func _build_diorama() -> void:
 		bank.position = Vector3(gx, 0.02, -1.0)
 		add_child(bank)
 
-	# 3. Misty Canal running beneath the Stone Bridge (hd2d_water.gdshader)
+	# 3. Dark Sunken Canal Bed + Visible Recessed Shimmering Canal (y = -0.22) + Stone Embankment Retaining Walls
+	var canal_bed := MeshInstance3D.new()
+	canal_bed.name = "TitleCanalBed"
+	var bed_m := PlaneMesh.new()
+	bed_m.size = Vector2(4.4, 28.0)
+	canal_bed.mesh = bed_m
+	canal_bed.position = Vector3(-1.4, -0.44, 0.0)
+	var bed_mat := StandardMaterial3D.new()
+	bed_mat.albedo_color = Color(0.03, 0.05, 0.08)
+	bed_mat.roughness = 0.98
+	bed_mat.metallic = 0.0
+	canal_bed.material_override = bed_mat
+	add_child(canal_bed)
+
 	var canal := MeshInstance3D.new()
 	canal.name = "MistyCanal"
 	var c_mesh := PlaneMesh.new()
-	c_mesh.size = Vector2(5.2, 26.0)
+	c_mesh.size = Vector2(4.4, 28.0)
 	canal.mesh = c_mesh
-	canal.position = Vector3(-1.4, -0.05, 0.0)
+	canal.position = Vector3(-1.4, -0.22, 0.0)
 	var water_shader := ResourceLoader.load("res://shaders/hd2d_water.gdshader") as Shader
 	if water_shader != null:
 		var wmat := ShaderMaterial.new()
 		wmat.shader = water_shader
-		wmat.set_shader_parameter("deep_color", Color(0.08, 0.14, 0.22, 0.94))
+		wmat.set_shader_parameter("deep_color", Color(0.05, 0.09, 0.16, 0.95))
+		wmat.set_shader_parameter("shallow_color", Color(0.10, 0.18, 0.27, 0.95))
 		wmat.set_shader_parameter("foam_color", Color(0.36, 0.62, 0.68, 0.95))
-		wmat.set_shader_parameter("pixel_steps", 52.0)
+		wmat.set_shader_parameter("lantern_reflect_color", Color(1.0, 0.70, 0.34, 1.0))
+		wmat.set_shader_parameter("pixel_steps", 56.0)
 		canal.material_override = wmat
 	add_child(canal)
 
-	# 4. Ming-Qing Hero Landmarks (Bell Tower, Study Pavilion, Stone Bridge)
+	var wall_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(0.5, 10.0, 1.0))
+	wall_mat.albedo_color = Color(0.54, 0.59, 0.68)
+	var wall_mesh := BoxMesh.new()
+	wall_mesh.size = Vector3(0.32, 0.44, 28.0)
+	for wall_spec in [["TitleCanalEmbankmentWest", -3.45], ["TitleCanalEmbankmentEast", 0.65]]:
+		var wall := MeshInstance3D.new()
+		wall.name = str(wall_spec[0])
+		wall.mesh = wall_mesh
+		wall.material_override = wall_mat
+		wall.position = Vector3(float(wall_spec[1]), -0.14, 0.0)
+		add_child(wall)
+
+	# 4. Ming-Qing Hero Landmarks (Bell Tower, Study Pavilion, Arched Stone Bridge at scale 1.0)
 	var tower := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_bell_tower.glb", Vector3(1.12, 1.12, 1.12))
 	tower.name = "TaiyuanBellTower"
 	tower.position = Vector3(-6.2, 0.0, -4.6)
@@ -153,7 +193,7 @@ func _build_diorama() -> void:
 	pavilion.rotation_degrees.y = -12.0
 	add_child(pavilion)
 
-	var bridge := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_stone_bridge.glb", Vector3(1.18, 1.18, 1.18))
+	var bridge := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_stone_bridge.glb", Vector3.ONE)
 	bridge.name = "TaiyuanStoneBridge"
 	bridge.position = Vector3(-1.4, 0.0, 1.5)
 	add_child(bridge)
@@ -181,10 +221,10 @@ func _build_diorama() -> void:
 		tree.rotation_degrees.y = float(tp[3])
 		add_child(tree)
 
-	# 6. Sculpted Eastern Stone Lanterns & Warm Gothic Light Pools
+	# 6. Sculpted Eastern Stone Lanterns & Warm Gothic Light Pools (clear of bridge ramps & canal!)
 	var lantern_coords := [
-		Vector3(-4.4, 0.0, 1.9),
-		Vector3(1.8, 0.0, 1.9),
+		Vector3(-5.35, 0.0, 2.35),
+		Vector3(2.55, 0.0, 2.35),
 		Vector3(3.4, 0.0, -0.4),
 		Vector3(-4.2, 0.0, -3.0),
 	]
@@ -219,16 +259,16 @@ func _build_diorama() -> void:
 	bridge_beam.name = "TitleBridgeMoonbeam"
 	add_child(bridge_beam)
 
-	# 7. Unobstructed Hero Cameos flanking the centered menu on the open rain-slick courtyard
+	# 7. Unobstructed Hero Cameos flanking the centered menu on East Courtyard & West Bank
 	var wang := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/wang_sheng_frames.tres", 0.0088, 2.20)
 	wang.name = "TitleWangSheng"
-	wang.position = Vector3(4.1, 0.0, 2.75)
+	wang.position = Vector3(3.6, 0.0, 3.15)
 	wang.set_facing_dir8("sw", "idle", true)
 	add_child(wang)
 
 	var chen := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/lady_chen_frames.tres", 0.0088, 2.20)
 	chen.name = "TitleLadyChen"
-	chen.position = Vector3(-4.15, 0.0, 4.35)
+	chen.position = Vector3(-5.6, 0.0, 3.65)
 	chen.set_facing_dir8("se", "idle", true)
 	add_child(chen)
 

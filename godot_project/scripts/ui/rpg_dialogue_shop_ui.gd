@@ -215,6 +215,33 @@ func _build_ui() -> void:
 	_shop_hint_lbl.add_theme_color_override("font_color", Color(0.94, 0.78, 0.40))
 	sv.add_child(_shop_hint_lbl)
 
+	# Touch / Mouse action row for mobile & tablet players (HD2D-MOBILE-TOUCH-01)
+	var shop_btn_row := HBoxContainer.new()
+	shop_btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	shop_btn_row.add_theme_constant_override("separation", 14)
+	for bspec in [
+		["▲ 上一项", func(): _move_shop_cursor(-1)],
+		["▼ 下一项", func(): _move_shop_cursor(1)],
+		["◆ 确认/购买", func(): _confirm_shop_selection()],
+		["关闭", func(): _close_shop()],
+	]:
+		var sbtn := Button.new()
+		sbtn.text = str(bspec[0])
+		sbtn.custom_minimum_size = Vector2(150, 48)
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.add_theme_font_size_override("font_size", 19)
+		sbtn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.11, 0.14, 0.21, 0.92)
+		sb.border_color = Color(0.86, 0.72, 0.42, 0.90)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		sbtn.add_theme_stylebox_override("normal", sb)
+		sbtn.add_theme_stylebox_override("hover", sb)
+		sbtn.pressed.connect(bspec[1])
+		shop_btn_row.add_child(sbtn)
+	sv.add_child(shop_btn_row)
+
 	_shop_panel.add_child(sv)
 
 
@@ -481,6 +508,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev2 := event as InputEventKey
 		if kev2.pressed and not kev2.echo and (kev2.keycode == KEY_ENTER or kev2.keycode == KEY_KP_ENTER or kev2.keycode == KEY_E):
+			is_confirm = true
+	elif _dialogue_open and event is InputEventScreenTouch:
+		var tev := event as InputEventScreenTouch
+		if tev.pressed:
+			is_confirm = true
+	elif _dialogue_open and event is InputEventMouseButton:
+		var mev := event as InputEventMouseButton
+		if mev.pressed and mev.button_index == MOUSE_BUTTON_LEFT:
 			is_confirm = true
 
 	if _dialogue_open:

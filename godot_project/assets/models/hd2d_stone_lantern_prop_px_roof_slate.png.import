@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c3fwui1m41klx"
-path="res://.godot/imported/px_sanctum_floor.png-149d19c195a0c5762fe55e26a46f020c.ctex"
+uid="uid://cwqguti1v65aa"
+path="res://.godot/imported/hd2d_stone_lantern_prop_px_roof_slate.png-d02abb844e36a6e40bed95074473cc4f.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "1786fd78ad04808453bec746b90fc2e3"
 }
 
 [deps]
 
-source_file="res://assets/textures/hd2d/_proc_fallback/px_sanctum_floor.png"
-dest_files=["res://.godot/imported/px_sanctum_floor.png-149d19c195a0c5762fe55e26a46f020c.ctex"]
+source_file="res://assets/models/hd2d_stone_lantern_prop_px_roof_slate.png"
+dest_files=["res://.godot/imported/hd2d_stone_lantern_prop_px_roof_slate.png-d02abb844e36a6e40bed95074473cc4f.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

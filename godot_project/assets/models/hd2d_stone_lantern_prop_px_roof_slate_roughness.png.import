@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hpvkq5epfqu"
-path="res://.godot/imported/px_lantern_glow.png-43fe89daf9ae85d0ae93cc53e644d76a.ctex"
+uid="uid://otkxv0my55bd"
+path="res://.godot/imported/hd2d_stone_lantern_prop_px_roof_slate_roughness.png-1be7b8817cc686f48abcb5010414ced0.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "50c8b9eb30732e61b1c43c98002e9ada"
 }
 
 [deps]
 
-source_file="res://assets/textures/hd2d/_proc_fallback/px_lantern_glow.png"
-dest_files=["res://.godot/imported/px_lantern_glow.png-43fe89daf9ae85d0ae93cc53e644d76a.ctex"]
+source_file="res://assets/models/hd2d_stone_lantern_prop_px_roof_slate_roughness.png"
+dest_files=["res://.godot/imported/hd2d_stone_lantern_prop_px_roof_slate_roughness.png-1be7b8817cc686f48abcb5010414ced0.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

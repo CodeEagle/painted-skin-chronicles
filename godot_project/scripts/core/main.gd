@@ -11,6 +11,7 @@ var _active_scene: Node = null
 var _pause_menu: SteamPauseMenu = null
 var _party_drawer: PartyStatusDrawer = null
 var _cutscene_ui: CinematicCutsceneUI = null
+var _touch_overlay: HD2DMobileTouchOverlay = null
 var _is_capture_mode: bool = false
 
 
@@ -30,12 +31,54 @@ func _ready() -> void:
 	_cutscene_ui.credits_return_title.connect(_load_title)
 	add_child(_cutscene_ui)
 
+	_touch_overlay = HD2DMobileTouchOverlay.new()
+	_touch_overlay.name = "MobileTouchOverlay"
+	_touch_overlay.party_pressed.connect(func():
+		if _party_drawer != null and _party_drawer.has_method("toggle_drawer"):
+			_party_drawer.call("toggle_drawer")
+	)
+	_touch_overlay.pause_pressed.connect(func():
+		if _pause_menu != null:
+			if _pause_menu.is_open():
+				_pause_menu.close_menu()
+			else:
+				_pause_menu.open_menu()
+	)
+	_touch_overlay.quick_road_pressed.connect(func():
+		if GameState.current_scene_id == "road":
+			_load_market(false)
+		else:
+			_load_road(false)
+	)
+	_touch_overlay.quick_battle_pressed.connect(func():
+		_load_battle("painted_beauty", GameState.current_scene_id)
+	)
+	add_child(_touch_overlay)
+
 	var args := OS.get_cmdline_user_args()
 	if "--capture-demo" in args:
 		_is_capture_mode = true
+		_touch_overlay.set_capture_hidden(true)
 		_run_capture_demo()
 	else:
 		_load_title()
+
+
+func _process(_delta: float) -> void:
+	if _touch_overlay == null or _is_capture_mode:
+		return
+	var in_overworld := GameState.current_scene_id in ["market", "road"]
+	var modal_blocked := (
+		is_cutscene_playing()
+		or (_party_drawer != null and _party_drawer.is_open())
+		or (_pause_menu != null and _pause_menu.is_open())
+		or get_tree().paused
+	)
+	if not modal_blocked and is_instance_valid(_active_scene):
+		var dlg: Variant = _active_scene.get("_dialogue_ui")
+		if dlg != null and is_instance_valid(dlg) and dlg.has_method("is_modal_open") and bool(dlg.call("is_modal_open")):
+			modal_blocked = true
+	_touch_overlay.set_overworld_active(in_overworld and not modal_blocked)
 
 
 func is_cutscene_playing() -> bool:
@@ -70,6 +113,8 @@ func _refresh_active_world() -> void:
 
 
 func _on_locale_changed() -> void:
+	if _touch_overlay != null:
+		_touch_overlay.set_locale_zh(GameState.locale == "zh")
 	if _party_drawer != null:
 		_party_drawer._refresh_ui_texts()
 	if is_instance_valid(_active_scene) and _active_scene.has_method("_refresh_ui_texts"):
@@ -358,6 +403,7 @@ func _on_cutscene_finished(scene_key: String) -> void:
 
 
 func _save_shot(filename: String) -> void:
+	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var out_dir := ProjectSettings.globalize_path("res://../audit")
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -367,7 +413,7 @@ func _save_shot(filename: String) -> void:
 
 
 func _run_capture_demo() -> void:
-	var tag := "r3"
+	var tag := "r5"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tag="):
 			tag = arg.substr(6)
@@ -380,7 +426,7 @@ func _run_capture_demo() -> void:
 		(_active_scene as TitleScreenScene).setup_capture_pose()
 	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_title_screen.png" % tag)
+	await _save_shot("godot_%s_title_screen.png" % tag)
 
 	# 2. Capture Act 1 Dawn Mist — SOLO Wang Sheng + Painted Beauty Encounter (ZERO 4-hero conga!)
 	GameState.reset_for_new_game()
@@ -397,7 +443,17 @@ func _run_capture_demo() -> void:
 			_active_scene.call("setup_capture_pose")
 	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_act1_solo_wang_sheng.png" % tag)
+	await _save_shot("godot_%s_act1_solo_wang_sheng.png" % tag)
+
+	# 2b. Capture Stone Bridge Walk Proof (Wang Sheng walking cleanly over arched Taiyuan bridge apex!)
+	_load_market(false)
+	for _i in range(6):
+		await get_tree().process_frame
+	if _active_scene is TaiyuanMarketScene and _active_scene.has_method("setup_bridge_walk_capture_pose"):
+		_active_scene.call("setup_bridge_walk_capture_pose")
+	for _i in range(18):
+		await get_tree().process_frame
+	await _save_shot("godot_%s_bridge_walk_proof.png" % tag)
 
 	# 3. Capture Act 2 Iconic Window-Peek 2.35:1 Cinema Cutscene — SOLO Wang Sheng beside roof-dissolved glowing study!
 	GameState.set_story_act("act2_market_warning_and_peek")
@@ -409,7 +465,7 @@ func _run_capture_demo() -> void:
 	_start_cutscene("window_peek_climax")
 	for _i in range(42):
 		await get_tree().process_frame
-	_save_shot("godot_%s_window_peek_cutscene.png" % tag)
+	await _save_shot("godot_%s_window_peek_cutscene.png" % tag)
 	_cutscene_ui.skip_cutscene()
 
 	# 4. Capture Act 4A POV Switch — SOLO Lady Chen POV in Rainy Taiyuan!
@@ -426,22 +482,30 @@ func _run_capture_demo() -> void:
 			_active_scene.call("setup_capture_pose")
 	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_act4_solo_lady_chen_pov.png" % tag)
+	await _save_shot("godot_%s_act4_solo_lady_chen_pov.png" % tag)
 
-	# 4b. Capture GPU Behind-Wall Silhouette Outline Proof (Lady Chen behind stone bridge parapet & wall!)
+	# 4b. Capture GPU Behind-Wall Silhouette Outline Proof (Lady Chen behind stone study wall!)
+	_load_market(false)
+	for _i in range(6):
+		await get_tree().process_frame
 	if _active_scene is TaiyuanMarketScene:
+		if _active_scene.has_method("setup_act4_chen_pov_capture_pose"):
+			_active_scene.call("setup_act4_chen_pov_capture_pose")
 		var heroes_arr: Variant = _active_scene.get("_heroes")
 		if typeof(heroes_arr) == TYPE_ARRAY and not (heroes_arr as Array).is_empty():
 			var h0: Dictionary = (heroes_arr as Array)[0]
 			var holder: Node3D = h0["holder"]
 			var actor: HD2DAnimatedActor = h0["actor"]
-			holder.position = Vector3(-3.2, 0.0, 0.35)
+			holder.position = Vector3(2.95, 0.0, -4.15)
 			actor.set_facing_dir8("nw", "walk", true)
 			if _active_scene.has_method("_update_roof_dissolve"):
 				_active_scene.call("_update_roof_dissolve", false)
-	for _i in range(12):
+			var rig: Variant = _active_scene.get("_camera_rig")
+			if rig != null and is_instance_valid(rig) and rig.has_method("snap_to_target"):
+				rig.call("snap_to_target")
+	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_occluded_rim_proof.png" % tag)
+	await _save_shot("godot_%s_occluded_rim_proof.png" % tag)
 
 	# 5. Capture Act 4B Desolate Temple Road — 2-Hero Exorcism Duo (Iron-Crown Daoist + Lady Chen) with true 8-dir poses!
 	GameState.set_story_act("act4_chen_seeks_daoist_exorcism")
@@ -453,7 +517,7 @@ func _run_capture_demo() -> void:
 		_active_scene.call("setup_capture_pose")
 	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_desolate_road.png" % tag)
+	await _save_shot("godot_%s_desolate_road.png" % tag)
 
 	# 6. Capture Act 4B South Courtyard Showdown — 2-Hero (Iron-Crown Daoist + Lady Chen) vs Phase-2 Azure-Fanged Yaksha Lv.3 Boost BREAK!
 	GameState.set_active_party(["iron_daoist", "lady_chen"], true)
@@ -462,7 +526,18 @@ func _run_capture_demo() -> void:
 		await get_tree().process_frame
 	if _active_scene is PaintedSkinBattleScene:
 		(_active_scene as PaintedSkinBattleScene).trigger_demo_yaksha_break_showcase()
-	for _i in range(12):
+	for _i in range(5):
 		await get_tree().process_frame
-	_save_shot("godot_%s_boss_yaksha_break.png" % tag)
+	await _save_shot("godot_%s_boss_yaksha_break.png" % tag)
+
+	# 7. Capture Five-Thunder Branching Celestial Lightning Bolt & Golden Bagua Seal Ring Showcase
+	GameState.set_active_party(["iron_daoist", "lady_chen"], true)
+	_load_battle("painted_beauty", "road")
+	for _i in range(18):
+		await get_tree().process_frame
+	if _active_scene is PaintedSkinBattleScene:
+		(_active_scene as PaintedSkinBattleScene).trigger_demo_lightning_seal_showcase()
+	for _i in range(6):
+		await get_tree().process_frame
+	await _save_shot("godot_%s_battle_lightning_seal.png" % tag)
 	get_tree().quit(0)
