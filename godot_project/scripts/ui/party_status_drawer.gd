@@ -24,7 +24,9 @@ var _root := Control.new()
 var _hud_toggle_btn := Button.new()
 var _backdrop := ColorRect.new()
 var _drawer_panel := PanelContainer.new()
+var _grid_scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
+var _drawer_half_h: float = 390.0
 
 var _title_lbl := Label.new()
 var _party_meta_lbl := Label.new()
@@ -55,7 +57,60 @@ func _ready() -> void:
 	_drawer_panel.visible = false
 	if GameState.has_signal("party_changed") and not GameState.party_changed.is_connected(refresh):
 		GameState.party_changed.connect(refresh)
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
+		vp.size_changed.connect(_update_responsive_layout)
+	_update_responsive_layout()
 	refresh()
+
+
+func _is_narrow_viewport() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	return vp.get_visible_rect().size.x < 960.0
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _drawer_panel == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var vp_h: float = vp_sz.y
+	var is_narrow := vp_w < 960.0
+	var is_compact := vp_w < 1280.0 or vp_h < 840.0
+
+	if not is_compact:
+		_drawer_half_h = 390.0
+		_drawer_panel.offset_left = -610.0
+		_drawer_panel.offset_right = 610.0
+		_drawer_panel.offset_top = -390.0
+		_drawer_panel.offset_bottom = 390.0
+		_grid.columns = 1 if GameState.party.size() <= 1 else 2
+		_title_lbl.add_theme_font_size_override("font_size", 28)
+		_party_meta_lbl.add_theme_font_size_override("font_size", 20)
+		for i in range(_action_buttons.size()):
+			var b := _action_buttons[i]
+			b.add_theme_font_size_override("font_size", 19)
+			b.custom_minimum_size = Vector2(210.0 if i == 2 else 0.0, 52.0)
+		return
+
+	var dw := minf(vp_w - 28.0, 1220.0)
+	var dh := minf(vp_h - 36.0, 780.0)
+	_drawer_half_h = dh * 0.5
+	_drawer_panel.offset_left = -dw * 0.5
+	_drawer_panel.offset_right = dw * 0.5
+	_drawer_panel.offset_top = -_drawer_half_h
+	_drawer_panel.offset_bottom = _drawer_half_h
+
+	_grid.columns = 1 if (is_narrow or GameState.party.size() <= 1) else 2
+	_title_lbl.add_theme_font_size_override("font_size", 22 if is_narrow else 25)
+	_party_meta_lbl.add_theme_font_size_override("font_size", 16 if is_narrow else 18)
+	for i in range(_action_buttons.size()):
+		var b := _action_buttons[i]
+		b.add_theme_font_size_override("font_size", 15 if is_narrow else 17)
+		b.custom_minimum_size = Vector2(124.0 if i == 2 else 0.0, 52.0)
 
 
 func toggle_drawer() -> void:
@@ -75,6 +130,7 @@ func open_drawer() -> void:
 	_status_lbl.text = ""
 	_backdrop.visible = true
 	_drawer_panel.visible = true
+	_update_responsive_layout()
 	refresh()
 	_animate_drawer(true)
 	AudioSynth.play_ui_tick()
@@ -114,7 +170,7 @@ func _rebuild_hero_cards() -> void:
 	_hero_cards.clear()
 
 	var party_size := GameState.party.size()
-	_grid.columns = 1 if party_size <= 1 else 2
+	_grid.columns = 1 if (party_size <= 1 or _is_narrow_viewport()) else 2
 
 	for i in range(party_size):
 		var card := _create_hero_card(i)
@@ -447,12 +503,18 @@ func _build_ui() -> void:
 
 	main_vb.add_child(HSeparator.new())
 
-	# Dynamic Grid of Active Hero Status Cards (1-column Solo, 2-column Duo / Quartet)
+	# Dynamic Grid of Active Hero Status Cards (1-column Solo / Portrait, 2-column Duo / Quartet)
+	_grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_vb.add_child(_grid_scroll)
+
 	_grid.columns = 2
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 16)
 	_grid.add_theme_constant_override("v_separation", 14)
-	main_vb.add_child(_grid)
+	_grid_scroll.add_child(_grid)
 
 	_rebuild_hero_cards()
 
@@ -483,6 +545,7 @@ func _build_ui() -> void:
 	foot_hb.add_child(_status_lbl)
 
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_lbl.add_theme_font_size_override("font_size", 16)
 	_hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.78, 0.42))
 	foot_hb.add_child(_hint_lbl)
@@ -744,8 +807,8 @@ func _animate_drawer(opening: bool) -> void:
 		_drawer_panel.visible = opening
 		_backdrop.modulate = Color.WHITE
 		_drawer_panel.modulate = Color.WHITE
-		_drawer_panel.offset_top = -390
-		_drawer_panel.offset_bottom = 390
+		_drawer_panel.offset_top = -_drawer_half_h
+		_drawer_panel.offset_bottom = _drawer_half_h
 		return
 
 	_slide_tween = create_tween()
@@ -753,17 +816,17 @@ func _animate_drawer(opening: bool) -> void:
 	if opening:
 		_backdrop.modulate = Color(1.0, 1.0, 1.0, 0.0)
 		_drawer_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
-		_drawer_panel.offset_top = -362
-		_drawer_panel.offset_bottom = 418
+		_drawer_panel.offset_top = -_drawer_half_h + 28.0
+		_drawer_panel.offset_bottom = _drawer_half_h + 28.0
 		_slide_tween.tween_property(_backdrop, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_slide_tween.tween_property(_drawer_panel, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_slide_tween.tween_property(_drawer_panel, "offset_top", -390.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_slide_tween.tween_property(_drawer_panel, "offset_bottom", 390.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_slide_tween.tween_property(_drawer_panel, "offset_top", -_drawer_half_h, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_slide_tween.tween_property(_drawer_panel, "offset_bottom", _drawer_half_h, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		_slide_tween.tween_property(_backdrop, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		_slide_tween.tween_property(_drawer_panel, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_slide_tween.tween_property(_drawer_panel, "offset_top", -370.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_slide_tween.tween_property(_drawer_panel, "offset_bottom", 410.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_slide_tween.tween_property(_drawer_panel, "offset_top", -_drawer_half_h + 20.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_slide_tween.tween_property(_drawer_panel, "offset_bottom", _drawer_half_h + 20.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		_slide_tween.chain().tween_callback(func():
 			if not _is_open:
 				_backdrop.visible = false

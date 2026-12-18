@@ -3,6 +3,15 @@ extends RefCounted
 ## LUDUS-HARNESS v7.2 Shared Octopath HD-2D PBR Pixel Loader, Cached Matte Materials & Volumetric Environment
 static var _matte_mat_cache: Dictionary = {}
 
+
+static func is_mobile_web() -> bool:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		var gs := (loop as SceneTree).root.get_node_or_null("GameState")
+		if gs != null and "is_mobile_web" in gs:
+			return bool(gs.get("is_mobile_web"))
+	return false
+
 static func load_glb_matte(res_path: String, scale_vec: Vector3 = Vector3.ONE) -> Node3D:
 	# HD2D-EXPORT-IO-01: Always load via ResourceLoader so exported .pck / WebAssembly / Steam builds work 100%!
 	var packed := ResourceLoader.load(res_path) as PackedScene
@@ -171,6 +180,9 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 		env.glow_intensity = 0.42
 		env.glow_bloom = 0.14
 		env.glow_hdr_threshold = 1.18
+		if is_mobile_web():
+			env.glow_enabled = false
+			env.fog_enabled = false
 		we.environment = env
 		return we
 
@@ -208,6 +220,9 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 	env.glow_intensity = 0.62
 	env.glow_bloom = 0.20
 	env.glow_hdr_threshold = 1.05
+	if is_mobile_web():
+		env.glow_enabled = false
+		env.fog_enabled = false
 	we.environment = env
 	return we
 
@@ -388,7 +403,7 @@ static func make_warm_lantern_light(
 	l.light_energy = energy
 	l.omni_range = range_m
 	l.omni_attenuation = 1.45
-	l.shadow_enabled = cast_shadows and (not OS.has_feature("web"))
+	l.shadow_enabled = cast_shadows and (not OS.has_feature("web")) and (not is_mobile_web())
 	if l.shadow_enabled:
 		l.shadow_blur = 2.0
 	l.light_volumetric_fog_energy = 1.65

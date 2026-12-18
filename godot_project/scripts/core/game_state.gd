@@ -31,6 +31,30 @@ var master_volume_db: float = -4.0
 var muted: bool = false
 var reduced_motion: bool = false
 
+# Mobile / Web Performance & Responsive Viewport Telemetry (HD2D-MOBILE-PERF-01)
+var is_mobile_web: bool = false
+var is_portrait_viewport: bool = false
+
+
+func detect_mobile_environment() -> bool:
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		is_mobile_web = true
+		return true
+	if DisplayServer.is_touchscreen_available():
+		is_mobile_web = true
+		return true
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var js_mob := bool(JavaScriptBridge.eval("(/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (Math.min(window.innerWidth, window.innerHeight) <= 600)", true))
+		if js_mob:
+			is_mobile_web = true
+			return true
+	var win_sz := DisplayServer.window_get_size()
+	if OS.has_feature("web") and (mini(win_sz.x, win_sz.y) <= 600 or win_sz.x < win_sz.y):
+		is_mobile_web = true
+		return true
+	is_mobile_web = false
+	return false
+
 # Scene & Encounter Routing
 var current_scene_id: String = "title"
 var active_enemy_id: String = "painted_beauty"

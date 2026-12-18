@@ -68,6 +68,13 @@ func _is_reduced_motion() -> bool:
 	return false
 
 
+func _is_mobile_web() -> bool:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return false
+
+
 func setup_biome(biome: String, bounds_min: Vector3, bounds_max: Vector3) -> void:
 	_ensure_roots()
 	if _dust_pool.is_empty():
@@ -124,7 +131,8 @@ func _spawn_rain_streaks() -> void:
 	var speed_min := 8.8 if _biome != "title" else 6.8
 	var speed_max := 12.6 if _biome != "title" else 9.6
 
-	for i in range(RAIN_STREAK_COUNT):
+	var streak_count: int = 16 if _is_mobile_web() else RAIN_STREAK_COUNT
+	for i in range(streak_count):
 		var mi := MeshInstance3D.new()
 		mi.name = "RainNeedle_%02d" % i
 		mi.mesh = streak_mesh
@@ -174,6 +182,8 @@ func _spawn_puddle_ripples() -> void:
 	var span_z := (_bounds_max.z - _bounds_min.z) * 0.70
 	var center_z := (_bounds_min.z + _bounds_max.z) * 0.5
 
+	if _is_mobile_web():
+		return
 	for i in range(RIPPLE_COUNT):
 		var mi := MeshInstance3D.new()
 		mi.name = "PuddleRipple_%02d" % i
@@ -252,7 +262,8 @@ func _spawn_ground_mist_sheets() -> void:
 	var span_z := (_bounds_max.z - _bounds_min.z) * 0.74
 	var center_z := (_bounds_min.z + _bounds_max.z) * 0.5
 
-	for i in range(MIST_SHEET_COUNT):
+	var mist_count: int = 2 if _is_mobile_web() else MIST_SHEET_COUNT
+	for i in range(mist_count):
 		var mi := MeshInstance3D.new()
 		mi.name = "GroundMistSheet_%02d" % i
 		var pm := PlaneMesh.new()

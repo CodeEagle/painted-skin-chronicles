@@ -118,6 +118,13 @@ func _t(zh: String, en: String) -> String:
 	return zh
 
 
+func _is_mobile_web() -> bool:
+	var gs := _get_gs()
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return false
+
+
 func _get_gold() -> int:
 	var gs := _get_gs()
 	if gs != null and "gold" in gs:
@@ -174,15 +181,20 @@ func _load_persistent_flags() -> void:
 
 
 func _build_environment_and_diorama() -> void:
+	var is_mob := _is_mobile_web()
 	var we := HD2DSceneHelpers.build_hd2d_environment(false)
 	we.environment.fog_density = 0.017
+	if is_mob:
+		we.environment.glow_enabled = false
+		we.environment.fog_enabled = false
+		we.environment.ambient_light_energy = 0.68
 	add_child(we)
 
 	var moon := DirectionalLight3D.new()
 	moon.name = "DesolateMoonlight"
 	moon.light_color = Color(0.72, 0.78, 0.85)
 	moon.light_energy = 0.72
-	moon.shadow_enabled = true
+	moon.shadow_enabled = not is_mob
 	moon.rotation_degrees = Vector3(-42.0, -26.0, 0.0)
 	add_child(moon)
 
@@ -288,6 +300,10 @@ func _build_environment_and_diorama() -> void:
 	# Gothic Cypress & Crimson-Plum Bokeh Groves framing the road (zero occlusion of actors)
 	var grove_spots := [
 		["pine", Vector3(-8.8, 0.0, 6.2), 1.24, 15.0],
+		["pine", Vector3(9.0, 0.0, 1.4), 1.26, -40.0],
+		["maple", Vector3(-8.6, 0.0, -7.2), 1.15, -10.0],
+	] if is_mob else [
+		["pine", Vector3(-8.8, 0.0, 6.2), 1.24, 15.0],
 		["maple", Vector3(-8.6, 0.0, 1.8), 1.12, -28.0],
 		["pine", Vector3(-9.0, 0.0, -3.4), 1.28, 42.0],
 		["maple", Vector3(-8.6, 0.0, -7.2), 1.15, -10.0],
@@ -315,7 +331,7 @@ func _build_environment_and_diorama() -> void:
 	_atmo.name = "RoadRainAtmosphere"
 	add_child(_atmo)
 	_atmo.setup_biome("road", Vector3(-11.0, 0.0, -10.5), Vector3(11.0, 8.2, 9.5))
-	var brazier := _atmo.build_daoist_brazier(BRAZIER_POS, true)
+	var brazier := _atmo.build_daoist_brazier(BRAZIER_POS, not is_mob)
 	brazier.position = Vector3.ZERO
 	HD2DPhysicsBoundaryKit.add_diegetic_barrier(
 		self,
@@ -325,12 +341,15 @@ func _build_environment_and_diorama() -> void:
 	)
 
 	# Sculpted Eastern Stone Lanterns lining the temple road + foreground flanking lanterns (solid 1:1 barriers)
-	for lp in [Vector3(-4.8, 0.0, 2.2), Vector3(4.8, 0.0, 2.0), Vector3(-4.6, 0.0, -3.4), Vector3(4.6, 0.0, -6.2)]:
-		var lp_prop := _build_stone_lantern_prop(lp, 1.0, 2.15, 7.0)
+	var road_lanterns := [Vector3(-4.8, 0.0, 2.2), Vector3(4.8, 0.0, 2.0), Vector3(-4.6, 0.0, -3.4), Vector3(4.6, 0.0, -6.2)]
+	for l_idx in range(road_lanterns.size()):
+		var lp: Vector3 = road_lanterns[l_idx]
+		var want_light := (not is_mob) or (l_idx == 1 or l_idx == 2)
+		var lp_prop := _build_stone_lantern_prop(lp, 1.0, 2.15, 7.0, want_light)
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, lp_prop, Vector3(0.54, 2.15, 0.54), Transform3D(Basis.IDENTITY, lp))
 
 	for fg_lp in [Vector3(-5.2, 0.0, 6.8), Vector3(5.2, 0.0, 6.8)]:
-		var fg_prop := _build_stone_lantern_prop(fg_lp, 0.95, 2.35, 7.4)
+		var fg_prop := _build_stone_lantern_prop(fg_lp, 0.95, 2.35, 7.4, not is_mob)
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, fg_prop, Vector3(0.52, 2.10, 0.52), Transform3D(Basis.IDENTITY, fg_lp))
 
 	# 2 Volumetric Moonlight & Ghost-Mist Light Shafts
@@ -414,7 +433,7 @@ func _on_north_gate_body_entered(body: Node3D) -> void:
 	enter_boss_sanctum.emit()
 
 
-func _build_stone_lantern_prop(_pos: Vector3, scale_val: float = 1.0, energy: float = 2.15, range_m: float = 7.0) -> Node3D:
+func _build_stone_lantern_prop(_pos: Vector3, scale_val: float = 1.0, energy: float = 2.15, range_m: float = 7.0, add_light: bool = true) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadStoneLanternProp"
 
@@ -425,13 +444,14 @@ func _build_stone_lantern_prop(_pos: Vector3, scale_val: float = 1.0, energy: fl
 	lantern_glb.name = "RoadStoneLanternMesh"
 	root.add_child(lantern_glb)
 
-	root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(0.0, 1.62 * scale_val, 0.0),
-		Color(1.0, 0.52, 0.26),
-		energy,
-		range_m,
-		false
-	))
+	if add_light:
+		root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
+			Vector3(0.0, 1.62 * scale_val, 0.0),
+			Color(1.0, 0.52, 0.26),
+			energy,
+			range_m,
+			false
+		))
 	return root
 
 
@@ -502,12 +522,14 @@ func _build_offering_chest() -> void:
 	clasp.position = Vector3(0.0, 0.04, 0.66)
 	_chest_lid.add_child(clasp)
 
-	_chest_light = HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 0.95, 0.1), Color(1.0, 0.78, 0.34), 1.4, 4.2)
-	chest.add_child(_chest_light)
+	if not _is_mobile_web():
+		_chest_light = HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 0.95, 0.1), Color(1.0, 0.78, 0.34), 1.4, 4.2)
+		chest.add_child(_chest_light)
 
 	if _chest_opened:
 		_chest_lid.rotation_degrees.x = -76.0
-		_chest_light.light_energy = 0.25
+		if is_instance_valid(_chest_light):
+			_chest_light.light_energy = 0.25
 
 	var chest_xform := Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-24.0), 0.0)), CHEST_POS)
 	HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, chest, Vector3(1.00, 0.72, 0.68), chest_xform)
@@ -559,7 +581,8 @@ func _build_exorcism_stele() -> void:
 	rune_plate.position = Vector3(0.0, 1.48, 0.18)
 	stele.add_child(rune_plate)
 
-	stele.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.5, 0.55), Color(0.24, 0.68, 0.56), 0.70, 4.0))
+	if not _is_mobile_web():
+		stele.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.5, 0.55), Color(0.24, 0.68, 0.56), 0.70, 4.0))
 
 	var stele_xform := Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-18.0), 0.0)), STELE_POS)
 	HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, stele, Vector3(1.26, 2.55, 0.84), stele_xform)
@@ -612,7 +635,8 @@ func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
 		ring.material_override = smat
 	gate.add_child(ring)
 
-	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 1.55, 6.4))
+	if not _is_mobile_web():
+		gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 1.55, 6.4))
 
 
 func _build_diegetic_perimeter_barriers() -> void:
@@ -1012,9 +1036,10 @@ func _build_roaming_ghosts() -> void:
 		sprite_actor.name = "GhostSprite"
 		root.add_child(sprite_actor)
 
-		var light_energy := 0.55 if gid == "paper_wisp" else 1.15
-		var glight := HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.4, -0.55), spec["glow"], light_energy, 4.4)
-		root.add_child(glight)
+		if not _is_mobile_web():
+			var light_energy := 0.55 if gid == "paper_wisp" else 1.15
+			var glight := HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.4, -0.55), spec["glow"], light_energy, 4.4)
+			root.add_child(glight)
 
 		var alert_lbl := Label3D.new()
 		alert_lbl.name = "TelegraphBang"
@@ -1109,9 +1134,11 @@ func _build_hud_and_dialogue_ui() -> void:
 	var zv := VBoxContainer.new()
 	zv.add_theme_constant_override("separation", 2)
 	_zone_title_lbl.add_theme_font_size_override("font_size", 21)
+	_zone_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.48))
 	zv.add_child(_zone_title_lbl)
 	_zone_sub_lbl.add_theme_font_size_override("font_size", 15)
+	_zone_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_sub_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 0.86))
 	zv.add_child(_zone_sub_lbl)
 	_zone_panel.add_child(zv)
@@ -1126,8 +1153,16 @@ func _build_hud_and_dialogue_ui() -> void:
 	_prompt_panel.offset_right = 310
 	_prompt_panel.offset_top = -126
 	_prompt_panel.offset_bottom = -70
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_prompt_panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			if not _active_interactable.is_empty():
+				_trigger_interaction()
+				get_viewport().set_input_as_handled()
+	)
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_lbl.add_theme_font_size_override("font_size", 21)
 	_prompt_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.54))
 	_prompt_panel.add_child(_prompt_lbl)
@@ -1158,6 +1193,74 @@ func _build_hud_and_dialogue_ui() -> void:
 	_dialogue_ui.name = "RoadDialogueUI"
 	add_child(_dialogue_ui)
 
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_hud):
+		vp.size_changed.connect(_update_responsive_hud)
+	_update_responsive_hud()
+
+
+func _update_responsive_hud() -> void:
+	var vp := get_viewport()
+	if vp == null or _zone_panel == null or _prompt_panel == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var is_mob := _is_mobile_web()
+	var is_narrow := vp_w < 960.0
+
+	_controls_lbl.visible = not is_mob
+
+	if is_narrow:
+		var zw := vp_w * 0.46
+		_zone_panel.offset_left = 12.0
+		_zone_panel.offset_top = 12.0
+		_zone_panel.offset_right = 12.0 + zw
+		_zone_panel.offset_bottom = 96.0
+		_zone_title_lbl.add_theme_font_size_override("font_size", 15)
+		_zone_sub_lbl.add_theme_font_size_override("font_size", 12)
+		if is_instance_valid(_dialogue_ui):
+			var qpanel_v: Variant = _dialogue_ui.get("_quest_panel")
+			if qpanel_v is PanelContainer:
+				var qp := qpanel_v as PanelContainer
+				var qw := vp_w * 0.48
+				qp.offset_left = -(qw + 12.0)
+				qp.offset_right = -12.0
+				qp.offset_top = 12.0
+				qp.offset_bottom = 96.0
+	else:
+		_zone_panel.offset_left = 28.0
+		_zone_panel.offset_top = 20.0
+		_zone_panel.offset_right = 450.0
+		_zone_panel.offset_bottom = 84.0
+		_zone_title_lbl.add_theme_font_size_override("font_size", 21)
+		_zone_sub_lbl.add_theme_font_size_override("font_size", 15)
+		if is_instance_valid(_dialogue_ui):
+			var qpanel_v: Variant = _dialogue_ui.get("_quest_panel")
+			if qpanel_v is PanelContainer:
+				var qp := qpanel_v as PanelContainer
+				qp.offset_left = -540.0
+				qp.offset_right = -32.0
+				qp.offset_top = 22.0
+				qp.offset_bottom = 112.0
+
+	if is_mob or is_narrow:
+		var pw := minf(vp_w - 36.0, 560.0)
+		_prompt_panel.offset_left = -pw * 0.5
+		_prompt_panel.offset_right = pw * 0.5
+		_prompt_panel.offset_top = -310.0
+		_prompt_panel.offset_bottom = -254.0
+		_prompt_lbl.add_theme_font_size_override("font_size", 18 if is_narrow else 20)
+		_toast_lbl.offset_top = -358.0
+		_toast_lbl.offset_bottom = -318.0
+	else:
+		_prompt_panel.offset_left = -310.0
+		_prompt_panel.offset_right = 310.0
+		_prompt_panel.offset_top = -126.0
+		_prompt_panel.offset_bottom = -70.0
+		_prompt_lbl.add_theme_font_size_override("font_size", 21)
+		_toast_lbl.offset_top = -176.0
+		_toast_lbl.offset_bottom = -138.0
+
 
 func set_exploration_hud_visible(vis: bool) -> void:
 	_hud_visible = vis
@@ -1177,6 +1280,7 @@ func refresh_ui() -> void:
 	)
 	_refresh_quest_banner()
 	_update_interact_prompt()
+	_update_responsive_hud()
 
 
 func _refresh_quest_banner() -> void:
@@ -1321,6 +1425,7 @@ func _open_offering_chest() -> void:
 		AudioSynth.play_boost_chime(2)
 	_refresh_quest_banner()
 	_update_interact_prompt()
+	_update_responsive_hud()
 	_show_toast(_t("★ 获得 90 文与【安神汤】×1！", "★ Obtained 90 Coins & Calming Soup x1!"))
 
 

@@ -159,6 +159,13 @@ func _is_reduced_motion() -> bool:
 	return false
 
 
+func _is_mobile_web() -> bool:
+	var gs := _get_gs()
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return false
+
+
 func _get_gold() -> int:
 	var gs := _get_gs()
 	if gs != null and "gold" in gs:
@@ -201,7 +208,11 @@ func _has_story_flag(flag_name: String) -> bool:
 
 
 func _build_environment_and_diorama() -> void:
+	var is_mob := _is_mobile_web()
 	_world_env = HD2DSceneHelpers.build_hd2d_environment(false, true)
+	if is_mob and _world_env != null and _world_env.environment != null:
+		_world_env.environment.glow_enabled = false
+		_world_env.environment.fog_enabled = false
 	add_child(_world_env)
 	_morning_sky = _world_env.environment.sky
 
@@ -209,7 +220,7 @@ func _build_environment_and_diorama() -> void:
 	_moon_light.name = "TaiyuanMoonlight"
 	_moon_light.light_color = Color(1.0, 0.93, 0.80)
 	_moon_light.light_energy = 2.15
-	_moon_light.shadow_enabled = true
+	_moon_light.shadow_enabled = not is_mob
 	_moon_light.shadow_bias = 0.04
 	_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
 	add_child(_moon_light)
@@ -342,17 +353,22 @@ func _build_environment_and_diorama() -> void:
 	east_stall.rotation_degrees.y = -28.0
 	add_child(east_stall)
 
-	var west_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3(0.95, 0.95, 0.95))
-	west_stall.name = "WestMarketStall"
-	west_stall.position = Vector3(-8.85, 0.0, 3.85)
-	west_stall.rotation_degrees.y = 26.0
-	add_child(west_stall)
+	if not is_mob:
+		var west_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3(0.95, 0.95, 0.95))
+		west_stall.name = "WestMarketStall"
+		west_stall.position = Vector3(-8.85, 0.0, 3.85)
+		west_stall.rotation_degrees.y = 26.0
+		add_child(west_stall)
 
 	# Micro-detail town props: swaying embroidered shop banners & Taiyuan Noticeboard
 	_build_town_micro_props()
 
 	# Mid-ground lush village framing trees outside walkable lanes (ZERO hero/NPC occlusion!)
+	# HD2D-MOBILE-PERF-01: Cap mobile WebGL2 to 2 scenic framing trees (>75% alpha-scissor load cut!)
 	var tree_spots := [
+		["pine", Vector3(-9.2, 0.0, -2.0), 1.12, 12.0],
+		["maple", Vector3(9.5, 0.0, -3.6), 1.16, -32.0],
+	] if is_mob else [
 		["pine", Vector3(-9.2, 0.0, -2.0), 1.12, 12.0],
 		["maple", Vector3(-9.5, 0.0, 3.2), 1.06, -25.0],
 		["pine", Vector3(-9.8, 0.0, -6.6), 1.18, 48.0],
@@ -384,7 +400,7 @@ func _build_environment_and_diorama() -> void:
 
 	for fg_idx in range(2):
 		var fg_pos := Vector3(-5.8, 0.0, 5.9) if fg_idx == 0 else Vector3(5.8, 0.0, 5.9)
-		var fg_lantern := _build_stone_lantern_prop(fg_pos, Color(1.0, 0.64, 0.28), 0.92, 2.2, 7.2, false, true)
+		var fg_lantern := _build_stone_lantern_prop(fg_pos, Color(1.0, 0.64, 0.28), 0.92, 2.2, 7.2, false, not is_mob, not is_mob)
 		fg_lantern.name = "ForegroundStoneLantern_%s" % ("W" if fg_idx == 0 else "E")
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, fg_lantern, Vector3(0.52, 2.15, 0.52), Transform3D(Basis.IDENTITY, fg_pos))
 
@@ -393,8 +409,15 @@ func _build_environment_and_diorama() -> void:
 	_atmo.name = "MarketRainAtmosphere"
 	add_child(_atmo)
 	_atmo.setup_biome("market", Vector3(-11.0, 0.0, -9.5), Vector3(11.0, 8.2, 8.5))
-	add_child(_atmo.build_study_interior(PAVILION_POS))
-	_build_morning_pollen_motes()
+	var study_int := _atmo.build_study_interior(PAVILION_POS)
+	if is_mob:
+		var study_l := study_int.get_node_or_null("StudyCandleOmniLight")
+		if study_l != null:
+			study_int.remove_child(study_l)
+			study_l.free()
+	add_child(study_int)
+	if not is_mob:
+		_build_morning_pollen_motes()
 
 	# Sculpted Eastern hexagonal stone lanterns replacing boxy wooden posts (zero actor/NPC/canal occlusion!)
 	var lantern_posts := [
@@ -404,15 +427,15 @@ func _build_environment_and_diorama() -> void:
 		Vector3(-5.45, 0.0, -2.2),
 	]
 	for lp in lantern_posts:
-		var l_prop := _build_stone_lantern_prop(lp, Color(0.98, 0.48, 0.24), 0.96, 2.15, 7.0, false, false)
+		var l_prop := _build_stone_lantern_prop(lp, Color(0.98, 0.48, 0.24), 0.96, 2.15, 7.0, false, false, not is_mob)
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, l_prop, Vector3(0.54, 2.20, 0.54), Transform3D(Basis.IDENTITY, lp))
 
 	# 2 Hero Shadow-Casting Warm Octopath Lanterns (Study Porch & Bridge Center) + Watchtower Belfry Glow
-	var porch_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(3.8, 2.6, 0.4), Color(1.0, 0.68, 0.34), 2.6, 8.8, true)
+	var porch_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(3.8, 2.6, 0.4), Color(1.0, 0.68, 0.34), 2.6, 8.8, not is_mob)
 	add_child(porch_l)
 	_scene_lantern_lights.append({"light": porch_l, "base_energy": 2.6, "morning_scale": 0.45})
 
-	var bridge_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.5, 1.2), Color(1.0, 0.62, 0.32), 2.5, 8.5, true)
+	var bridge_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.5, 1.2), Color(1.0, 0.62, 0.32), 2.5, 8.5, not is_mob)
 	add_child(bridge_l)
 	_scene_lantern_lights.append({"light": bridge_l, "base_energy": 2.5, "morning_scale": 0.40})
 
@@ -616,6 +639,8 @@ func _build_foreground_embankment() -> void:
 			fg_root.add_child(stake)
 
 	# Lush foreground bushes & wildflowers hugging z = 6.4..8.8 (soft near-DoF bokeh!)
+	if _is_mobile_web():
+		return
 	var pal := _make_foliage_palette()
 	var bush_mats: Array[StandardMaterial3D] = pal["bushes"]
 	var flower_mats: Array[StandardMaterial3D] = pal["flowers"]
@@ -691,6 +716,9 @@ func _build_courtyard_foliage_and_wildflowers() -> void:
 		mi.position = tp[0]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		foliage_root.add_child(mi)
+
+	if _is_mobile_web():
+		return
 
 	var pal := _make_foliage_palette()
 	var bush_mats: Array[StandardMaterial3D] = pal["bushes"]
@@ -808,6 +836,26 @@ func _build_northern_village_terrace() -> void:
 			north_root.add_child(riser)
 
 	# 5) Tier 2 Scenic Ming-Qing Hillside Houses (staggered Octopath village depth!)
+	# HD2D-MOBILE-PERF-01: On mobile WebGL2, spawn ONLY a curated lightweight silhouette (Hilltop Pagoda + 4 skyline pines, 0 extra lights)
+	# so the skyline stays richly framed like Octopath without 16-tree alpha-scissor overdraw!
+	if _is_mobile_web():
+		var mob_pagoda := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_bell_tower.glb", Vector3(0.64, 0.64, 0.64))
+		mob_pagoda.name = "HilltopTemplePagoda"
+		mob_pagoda.position = Vector3(3.8, 1.98, -15.5)
+		mob_pagoda.rotation_degrees.y = -8.0
+		north_root.add_child(mob_pagoda)
+		for mt in [
+			["pine", Vector3(-11.5, 1.6, -14.8), 1.25],
+			["pine", Vector3(-3.8, 1.6, -15.6), 1.32],
+			["maple", Vector3(9.8, 1.6, -15.0), 1.22],
+			["pine", Vector3(15.2, 1.6, -14.8), 1.28],
+		]:
+			var mp := "res://assets/models/hd2d_tree_%s.glb" % str(mt[0])
+			var ms: float = float(mt[2])
+			var mtr := HD2DSceneHelpers.load_glb_matte(mp, Vector3(ms, ms, ms))
+			mtr.position = mt[1]
+			north_root.add_child(mtr)
+		return
 	var terrace_houses := [
 		["TerraceHouseWest", Vector3(-9.5, 1.5, -10.5), 0.85, 14.0],
 		["TerraceHouseEast", Vector3(10.5, 1.6, -11.0), 0.85, -16.0],
@@ -1083,6 +1131,12 @@ func apply_act_atmosphere(act_id: String) -> void:
 			_moon_light.light_color = Color(0.82, 0.86, 0.92)
 			_moon_light.light_energy = 1.02
 			_moon_light.rotation_degrees = Vector3(-45.0, 28.0, 0.0)
+
+	if _is_mobile_web():
+		env.glow_enabled = false
+		env.fog_enabled = false
+		env.ambient_light_energy += 0.14
+		_moon_light.shadow_enabled = false
 
 
 func _collect_roof_meshes(pavilion: Node) -> void:
@@ -1527,7 +1581,8 @@ func _build_stone_lantern_prop(
 	energy: float = 2.35,
 	range_m: float = 7.2,
 	cast_shadows: bool = false,
-	flicker: bool = false
+	flicker: bool = false,
+	add_light: bool = true
 ) -> Node3D:
 	var root := Node3D.new()
 	root.name = "StoneLanternProp"
@@ -1539,26 +1594,27 @@ func _build_stone_lantern_prop(
 	lantern_glb.name = "StoneLanternMesh"
 	root.add_child(lantern_glb)
 
-	var light := HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(0.0, 1.62 * scale_val, 0.0),
-		glow_color.lerp(Color(1.0, 0.72, 0.36), 0.35),
-		energy,
-		range_m,
-		cast_shadows
-	)
-	root.add_child(light)
-	_scene_lantern_lights.append({
-		"light": light,
-		"base_energy": energy,
-		"morning_scale": 0.42,
-	})
-	if flicker:
-		_flicker_lights.append({
+	if add_light:
+		var light := HD2DSceneHelpers.make_warm_lantern_light(
+			Vector3(0.0, 1.62 * scale_val, 0.0),
+			glow_color.lerp(Color(1.0, 0.72, 0.36), 0.35),
+			energy,
+			range_m,
+			cast_shadows
+		)
+		root.add_child(light)
+		_scene_lantern_lights.append({
 			"light": light,
 			"base_energy": energy,
-			"phase": pos.x * 0.73 + pos.z * 0.41,
-			"speed": 5.8,
+			"morning_scale": 0.42,
 		})
+		if flicker:
+			_flicker_lights.append({
+				"light": light,
+				"base_energy": energy,
+				"phase": pos.x * 0.73 + pos.z * 0.41,
+				"speed": 5.8,
+			})
 	return root
 
 
@@ -1605,7 +1661,8 @@ func _build_window_peek_marker() -> void:
 	_window_beacon.rotation_degrees = Vector3(0.0, 45.0, 0.0)
 	marker.add_child(_window_beacon)
 
-	marker.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.45, 0.0), Color(1.0, 0.68, 0.30), 2.1, 5.4))
+	if not _is_mobile_web():
+		marker.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.45, 0.0), Color(1.0, 0.68, 0.30), 2.1, 5.4))
 
 
 func _build_north_ghost_gate() -> void:
@@ -1690,7 +1747,8 @@ func _build_north_ghost_gate() -> void:
 	sigil.position = Vector3(0.0, 0.02, 0.0)
 	gate.add_child(sigil)
 
-	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.5, 0.4), Color(0.28, 0.84, 0.66), 1.55, 7.2))
+	if not _is_mobile_web():
+		gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.5, 0.4), Color(0.28, 0.84, 0.66), 1.55, 7.2))
 
 	# Physical Area3D zone exit trigger flush with the visible North Ghost-Jade Gate opening
 	var north_exit_trigger := HD2DPhysicsBoundaryKit.add_zone_exit_trigger(
@@ -2103,11 +2161,13 @@ func _build_hud_and_dialogue_ui() -> void:
 	var zv := VBoxContainer.new()
 	zv.add_theme_constant_override("separation", 1)
 	_zone_title_lbl.add_theme_font_size_override("font_size", 19)
+	_zone_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56))
 	_zone_title_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.92))
 	_zone_title_lbl.add_theme_constant_override("outline_size", 3)
 	zv.add_child(_zone_title_lbl)
 	_zone_sub_lbl.add_theme_font_size_override("font_size", 14)
+	_zone_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_zone_sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
 	_zone_sub_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.90))
 	_zone_sub_lbl.add_theme_constant_override("outline_size", 3)
@@ -2125,8 +2185,16 @@ func _build_hud_and_dialogue_ui() -> void:
 	_prompt_panel.offset_right = 300
 	_prompt_panel.offset_top = -120
 	_prompt_panel.offset_bottom = -68
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_prompt_panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			if not _active_interactable.is_empty():
+				_trigger_interaction()
+				get_viewport().set_input_as_handled()
+	)
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_lbl.add_theme_font_size_override("font_size", 20)
 	_prompt_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.54))
 	_prompt_panel.add_child(_prompt_lbl)
@@ -2188,6 +2256,74 @@ func _build_hud_and_dialogue_ui() -> void:
 			ql.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07, 0.92))
 			ql.add_theme_constant_override("outline_size", 3)
 
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_hud):
+		vp.size_changed.connect(_update_responsive_hud)
+	_update_responsive_hud()
+
+
+func _update_responsive_hud() -> void:
+	var vp := get_viewport()
+	if vp == null or _zone_panel == null or _prompt_panel == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var is_mob := _is_mobile_web()
+	var is_narrow := vp_w < 960.0
+
+	_controls_lbl.visible = not is_mob
+
+	if is_narrow:
+		var zw := vp_w * 0.46
+		_zone_panel.offset_left = 12.0
+		_zone_panel.offset_top = 12.0
+		_zone_panel.offset_right = 12.0 + zw
+		_zone_panel.offset_bottom = 94.0
+		_zone_title_lbl.add_theme_font_size_override("font_size", 15)
+		_zone_sub_lbl.add_theme_font_size_override("font_size", 12)
+		if is_instance_valid(_dialogue_ui):
+			var qpanel_v: Variant = _dialogue_ui.get("_quest_panel")
+			if qpanel_v is PanelContainer:
+				var qp := qpanel_v as PanelContainer
+				var qw := vp_w * 0.48
+				qp.offset_left = -(qw + 12.0)
+				qp.offset_right = -12.0
+				qp.offset_top = 12.0
+				qp.offset_bottom = 94.0
+	else:
+		_zone_panel.offset_left = 24.0
+		_zone_panel.offset_top = 16.0
+		_zone_panel.offset_right = 410.0
+		_zone_panel.offset_bottom = 68.0
+		_zone_title_lbl.add_theme_font_size_override("font_size", 19)
+		_zone_sub_lbl.add_theme_font_size_override("font_size", 14)
+		if is_instance_valid(_dialogue_ui):
+			var qpanel_v: Variant = _dialogue_ui.get("_quest_panel")
+			if qpanel_v is PanelContainer:
+				var qp := qpanel_v as PanelContainer
+				qp.offset_left = -460.0
+				qp.offset_right = -24.0
+				qp.offset_top = 16.0
+				qp.offset_bottom = 78.0
+
+	if is_mob or is_narrow:
+		var pw := minf(vp_w - 36.0, 560.0)
+		_prompt_panel.offset_left = -pw * 0.5
+		_prompt_panel.offset_right = pw * 0.5
+		_prompt_panel.offset_top = -310.0
+		_prompt_panel.offset_bottom = -254.0
+		_prompt_lbl.add_theme_font_size_override("font_size", 18 if is_narrow else 20)
+		_toast_lbl.offset_top = -358.0
+		_toast_lbl.offset_bottom = -318.0
+	else:
+		_prompt_panel.offset_left = -300.0
+		_prompt_panel.offset_right = 300.0
+		_prompt_panel.offset_top = -120.0
+		_prompt_panel.offset_bottom = -68.0
+		_prompt_lbl.add_theme_font_size_override("font_size", 20)
+		_toast_lbl.offset_top = -172.0
+		_toast_lbl.offset_bottom = -134.0
+
 
 func set_exploration_hud_visible(vis: bool) -> void:
 	_hud_visible = vis
@@ -2207,6 +2343,7 @@ func refresh_ui() -> void:
 	)
 	_refresh_quest_banner()
 	_update_interact_prompt()
+	_update_responsive_hud()
 
 
 func _refresh_quest_banner() -> void:

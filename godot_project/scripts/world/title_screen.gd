@@ -20,6 +20,7 @@ var _capture_frozen: bool = false
 var _ui_layer := CanvasLayer.new()
 var _root := Control.new()
 var _crest_panel: PanelContainer
+var _menu_wrap: PanelContainer
 var _ribbon_lbl := Label.new()
 var _title_lbl := Label.new()
 var _subtitle_lbl := Label.new()
@@ -49,6 +50,13 @@ func _is_reduced_motion() -> bool:
 	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
 	if gs != null and "reduced_motion" in gs:
 		return bool(gs.get("reduced_motion"))
+	return false
+
+
+func _is_mobile_web() -> bool:
+	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
 	return false
 
 
@@ -83,15 +91,20 @@ func _has_save_file() -> bool:
 
 
 func _build_diorama() -> void:
+	var is_mob := _is_mobile_web()
 	# 1. Atmospheric Gothic Rainy Dusk WorldEnvironment (Gurney muted ink-slate gamut + warm lantern accents)
 	var we := HD2DSceneHelpers.build_hd2d_environment(false)
+	if is_mob:
+		we.environment.glow_enabled = false
+		we.environment.fog_enabled = false
+		we.environment.ambient_light_energy = 0.66
 	add_child(we)
 
 	var moon := DirectionalLight3D.new()
 	moon.name = "MoonlightKey"
 	moon.light_color = Color(0.76, 0.80, 0.86)
 	moon.light_energy = 0.78
-	moon.shadow_enabled = true
+	moon.shadow_enabled = not is_mob
 	moon.rotation_degrees = Vector3(-44.0, 32.0, 0.0)
 	add_child(moon)
 
@@ -207,6 +220,10 @@ func _build_diorama() -> void:
 	# 5. Outer Bokeh Cypress & Crimson-Plum Trees (framing edges cleanly)
 	var tree_placements := [
 		["pine", Vector3(-9.4, 0.0, -1.6), 1.18, 18.0],
+		["maple", Vector3(9.0, 0.0, 1.8), 1.12, 30.0],
+		["pine", Vector3(9.6, 0.0, -5.2), 1.24, -15.0],
+	] if is_mob else [
+		["pine", Vector3(-9.4, 0.0, -1.6), 1.18, 18.0],
 		["maple", Vector3(-8.8, 0.0, 3.6), 1.08, -24.0],
 		["pine", Vector3(-8.4, 0.0, -7.2), 1.25, 42.0],
 		["maple", Vector3(9.0, 0.0, 1.8), 1.12, 30.0],
@@ -229,12 +246,12 @@ func _build_diorama() -> void:
 		Vector3(-4.2, 0.0, -3.0),
 	]
 	for lp in lantern_coords:
-		add_child(_build_stone_lantern_prop(lp))
+		add_child(_build_stone_lantern_prop(lp, 1.0, not is_mob))
 
 	# Warm study window, bridge & tower belfry glows (hero shadow-casting warm pools)
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0, true))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0, not is_mob))
 	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.4, -4.2), Color(0.98, 0.42, 0.24), 2.8, 10.5, false))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 2.2, 1.5), Color(1.0, 0.54, 0.26), 2.6, 8.4, true))
+	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 2.2, 1.5), Color(1.0, 0.54, 0.26), 2.6, 8.4, not is_mob))
 
 	# 2 Volumetric Light Shafts (Warm Study Glow + Moonbeam over Arched Bridge)
 	var study_beam := HD2DSceneHelpers.spawn_volumetric_beam(
@@ -295,7 +312,7 @@ func _build_diorama() -> void:
 	add_child(_camera_rig)
 
 
-func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0) -> Node3D:
+func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0, add_light: bool = true) -> Node3D:
 	var post_root := Node3D.new()
 	post_root.position = pos
 
@@ -306,13 +323,14 @@ func _build_stone_lantern_prop(pos: Vector3, scale_val: float = 1.0) -> Node3D:
 	lantern_glb.name = "TitleStoneLanternMesh"
 	post_root.add_child(lantern_glb)
 
-	post_root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(0.0, 1.62 * scale_val, 0.0),
-		Color(1.0, 0.54, 0.26),
-		2.35,
-		7.2,
-		false
-	))
+	if add_light:
+		post_root.add_child(HD2DSceneHelpers.make_warm_lantern_light(
+			Vector3(0.0, 1.62 * scale_val, 0.0),
+			Color(1.0, 0.54, 0.26),
+			2.35,
+			7.2,
+			false
+		))
 	return post_root
 
 
@@ -394,6 +412,7 @@ func _build_ui() -> void:
 	_crest_panel.add_child(cv)
 
 	_ribbon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ribbon_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ribbon_lbl.add_theme_font_size_override("font_size", 21)
 	_ribbon_lbl.add_theme_color_override("font_color", Color(0.92, 0.42, 0.30))
 	_ribbon_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08))
@@ -406,6 +425,7 @@ func _build_ui() -> void:
 	cv.add_child(rule_top)
 
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_lbl.add_theme_font_size_override("font_size", 58)
 	_title_lbl.add_theme_color_override("font_color", Color(0.99, 0.88, 0.56))
 	_title_lbl.add_theme_color_override("font_outline_color", Color(0.16, 0.05, 0.06))
@@ -418,6 +438,7 @@ func _build_ui() -> void:
 	cv.add_child(rule_bot)
 
 	_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle_lbl.add_theme_font_size_override("font_size", 22)
 	_subtitle_lbl.add_theme_color_override("font_color", Color(0.90, 0.88, 0.80))
 	_subtitle_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08))
@@ -425,39 +446,131 @@ func _build_ui() -> void:
 	cv.add_child(_subtitle_lbl)
 
 	# 2. Lower-Center Clickable + Keyboard + Gamepad Button Menu
-	var menu_wrap := PanelContainer.new()
+	_menu_wrap = PanelContainer.new()
 	var menu_sb := StyleBoxFlat.new()
 	menu_sb.bg_color = Color(0.05, 0.07, 0.12, 0.76)
 	menu_sb.border_color = Color(0.82, 0.62, 0.34, 0.75)
 	menu_sb.set_border_width_all(2)
 	menu_sb.set_corner_radius_all(8)
 	menu_sb.set_content_margin_all(18)
-	menu_wrap.add_theme_stylebox_override("panel", menu_sb)
-	menu_wrap.anchor_left = 0.5
-	menu_wrap.anchor_right = 0.5
-	menu_wrap.anchor_top = 1.0
-	menu_wrap.anchor_bottom = 1.0
-	menu_wrap.offset_left = -240
-	menu_wrap.offset_right = 240
-	menu_wrap.offset_top = -356
-	menu_wrap.offset_bottom = -84
-	_root.add_child(menu_wrap)
+	_menu_wrap.add_theme_stylebox_override("panel", menu_sb)
+	_menu_wrap.anchor_left = 0.5
+	_menu_wrap.anchor_right = 0.5
+	_menu_wrap.anchor_top = 1.0
+	_menu_wrap.anchor_bottom = 1.0
+	_menu_wrap.offset_left = -240
+	_menu_wrap.offset_right = 240
+	_menu_wrap.offset_top = -356
+	_menu_wrap.offset_bottom = -84
+	_root.add_child(_menu_wrap)
 
 	_menu_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	_menu_vbox.add_theme_constant_override("separation", 12)
-	menu_wrap.add_child(_menu_vbox)
+	_menu_wrap.add_child(_menu_vbox)
 
 	# 3. Bottom Control Hint Footer
 	_footer_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_footer_lbl.offset_left = 18
+	_footer_lbl.offset_right = -18
 	_footer_lbl.offset_top = -56
 	_footer_lbl.offset_bottom = -18
 	_footer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_footer_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_footer_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_footer_lbl.add_theme_font_size_override("font_size", 18)
 	_footer_lbl.add_theme_color_override("font_color", Color(0.86, 0.82, 0.70))
 	_footer_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.07))
 	_footer_lbl.add_theme_constant_override("outline_size", 4)
 	_root.add_child(_footer_lbl)
+
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
+		vp.size_changed.connect(_update_responsive_layout)
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _crest_panel == null or _menu_wrap == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var vp_h: float = vp_sz.y
+	var is_mob := _is_mobile_web()
+	var is_narrow := vp_w < 960.0
+	var is_portrait := vp_w < vp_h
+	var is_zh := _get_locale() == "zh"
+
+	if not is_mob and vp_w >= 1024.0:
+		# Desktop 1920x1080 — 100% preserved
+		var crest_sb := _crest_panel.get_theme_stylebox("panel") as StyleBoxFlat
+		if crest_sb != null:
+			crest_sb.content_margin_left = 42
+			crest_sb.content_margin_right = 42
+			crest_sb.content_margin_top = 24
+			crest_sb.content_margin_bottom = 24
+		_crest_panel.offset_left = -460.0
+		_crest_panel.offset_right = 460.0
+		_crest_panel.offset_top = 74.0
+		_crest_panel.offset_bottom = 320.0
+		_ribbon_lbl.add_theme_font_size_override("font_size", 21)
+		_title_lbl.add_theme_font_size_override("font_size", 58 if is_zh else 40)
+		_subtitle_lbl.add_theme_font_size_override("font_size", 22)
+
+		_menu_wrap.offset_left = -240.0
+		_menu_wrap.offset_right = 240.0
+		_menu_wrap.offset_top = -356.0
+		_menu_wrap.offset_bottom = -84.0
+		for btn in _menu_buttons:
+			btn.custom_minimum_size = Vector2(400.0, 52.0)
+			btn.add_theme_font_size_override("font_size", 23)
+		_footer_lbl.offset_top = -56.0
+		_footer_lbl.offset_bottom = -18.0
+		_footer_lbl.text = _t(
+			"W/S 或 方向键 选择   ·   Enter / E / 鼠标点击 确认   ·   支持手柄操作",
+			"W/S or Arrows Select   ·   Enter / E / Click Confirm   ·   Controller Supported"
+		)
+		return
+
+	# Responsive Mobile Portrait & Landscape Title Layout (zero horizontal clipping!)
+	var crest_w := minf(vp_w - 36.0, 860.0)
+	var crest_sb := _crest_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if crest_sb != null:
+		crest_sb.content_margin_left = 20 if is_narrow else 34
+		crest_sb.content_margin_right = 20 if is_narrow else 34
+		crest_sb.content_margin_top = 18 if is_narrow else 20
+		crest_sb.content_margin_bottom = 18 if is_narrow else 20
+	_crest_panel.offset_left = -crest_w * 0.5
+	_crest_panel.offset_right = crest_w * 0.5
+	var top_y := 86.0 if is_portrait else 24.0
+	var crest_h := 228.0 if is_portrait else 192.0
+	_crest_panel.offset_top = top_y
+	_crest_panel.offset_bottom = top_y + crest_h
+
+	_ribbon_lbl.add_theme_font_size_override("font_size", 18 if is_narrow else 20)
+	_title_lbl.add_theme_font_size_override("font_size", (42 if is_zh else 28) if is_narrow else (50 if is_zh else 34))
+	_subtitle_lbl.add_theme_font_size_override("font_size", 18 if is_narrow else 20)
+
+	var menu_w := minf(vp_w - 48.0, 440.0)
+	var btn_h := 60.0
+	var btn_w := maxf(200.0, menu_w - 40.0)
+	for btn in _menu_buttons:
+		btn.custom_minimum_size = Vector2(btn_w, btn_h)
+		btn.add_theme_font_size_override("font_size", 24 if is_narrow else 22)
+
+	var btn_count := maxi(1, _menu_buttons.size())
+	var menu_h := float(btn_count) * btn_h + float(maxi(0, btn_count - 1)) * 12.0 + 42.0
+	var bottom_pad := 96.0 if is_portrait else 62.0
+	_menu_wrap.offset_left = -menu_w * 0.5
+	_menu_wrap.offset_right = menu_w * 0.5
+	_menu_wrap.offset_bottom = -bottom_pad
+	_menu_wrap.offset_top = -(bottom_pad + menu_h)
+
+	_footer_lbl.offset_top = -70.0 if is_portrait else -48.0
+	_footer_lbl.offset_bottom = -22.0 if is_portrait else -10.0
+	_footer_lbl.text = _t(
+		"点击按钮开始旅程 · 支持竖屏/横屏触控",
+		"Tap a button to begin · Portrait & Landscape Touch"
+	)
 
 
 func refresh_ui() -> void:
@@ -509,6 +622,7 @@ func refresh_ui() -> void:
 	if _menu_actions.size() > 0:
 		_selected_idx = clampi(_selected_idx, 0, _menu_actions.size() - 1)
 	_sync_menu_visuals()
+	_update_responsive_layout()
 
 
 func _sync_menu_visuals() -> void:

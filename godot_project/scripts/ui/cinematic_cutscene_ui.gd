@@ -82,6 +82,7 @@ var _blip_cooldown: float = 0.0
 var _last_speaker_id: String = ""
 var _credits_focus_idx: int = 0
 var _nav_timer: float = 0.0
+var _last_pointer_advance_ms: int = 0
 
 var _bar_tween: Tween = null
 var _portrait_tween: Tween = null
@@ -99,6 +100,86 @@ func _ready() -> void:
 	_silent_card_wrap.visible = false
 	_dialogue_wrap.visible = false
 	_credits_backdrop.visible = false
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
+		vp.size_changed.connect(_update_responsive_layout)
+	_update_responsive_layout()
+
+
+func _is_mobile_web() -> bool:
+	return GameState != null and ("is_mobile_web" in GameState) and bool(GameState.get("is_mobile_web"))
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _dialogue_wrap == null or _credits_card == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var vp_h: float = vp_sz.y
+	var is_mob := _is_mobile_web()
+	var is_narrow := vp_w < 960.0
+
+	if not is_mob and vp_w >= 1024.0:
+		# Desktop 1920x1080 — 100% unchanged
+		_dialogue_wrap.offset_left = 150.0
+		_dialogue_wrap.offset_right = -150.0
+		_dialogue_wrap.offset_top = -290.0
+		_dialogue_wrap.offset_bottom = -32.0
+		_silent_card_wrap.offset_top = -352.0
+		_silent_card_wrap.offset_bottom = -302.0
+		if _portrait_frame != null:
+			_portrait_frame.custom_minimum_size = Vector2(PORTRAIT_SIZE + 12, PORTRAIT_SIZE + 12)
+		_portrait_rect.custom_minimum_size = Vector2(PORTRAIT_SIZE, PORTRAIT_SIZE)
+		_body_lbl.add_theme_font_size_override("font_size", 24)
+		_speaker_lbl.add_theme_font_size_override("font_size", 24)
+		_next_btn.custom_minimum_size = Vector2(0, 0)
+		_skip_btn.custom_minimum_size = Vector2(0, 0)
+
+		_credits_card.offset_left = -490.0
+		_credits_card.offset_right = 490.0
+		_credits_card.offset_top = -370.0
+		_credits_card.offset_bottom = 370.0
+		_continue_roam_btn.custom_minimum_size = Vector2(300, 48)
+		_return_title_btn.custom_minimum_size = Vector2(260, 48)
+		return
+
+	# Responsive Mobile Portrait & Landscape Cutscene & Credits Layout
+	var dlg_w := minf(vp_w - 28.0, 1180.0)
+	var margin_x := maxf(14.0, (vp_w - dlg_w) * 0.5)
+	_dialogue_wrap.offset_left = margin_x
+	_dialogue_wrap.offset_right = -margin_x
+	if is_narrow:
+		_dialogue_wrap.offset_top = -336.0
+		_dialogue_wrap.offset_bottom = -42.0
+		_silent_card_wrap.offset_top = -402.0
+		_silent_card_wrap.offset_bottom = -348.0
+		if _portrait_frame != null:
+			_portrait_frame.custom_minimum_size = Vector2(108, 108)
+		_portrait_rect.custom_minimum_size = Vector2(96, 96)
+		_body_lbl.add_theme_font_size_override("font_size", 21)
+		_speaker_lbl.add_theme_font_size_override("font_size", 21)
+	else:
+		_dialogue_wrap.offset_top = -274.0
+		_dialogue_wrap.offset_bottom = -26.0
+		_silent_card_wrap.offset_top = -334.0
+		_silent_card_wrap.offset_bottom = -284.0
+		if _portrait_frame != null:
+			_portrait_frame.custom_minimum_size = Vector2(PORTRAIT_SIZE + 12, PORTRAIT_SIZE + 12)
+		_portrait_rect.custom_minimum_size = Vector2(PORTRAIT_SIZE, PORTRAIT_SIZE)
+		_body_lbl.add_theme_font_size_override("font_size", 22)
+		_speaker_lbl.add_theme_font_size_override("font_size", 22)
+	_next_btn.custom_minimum_size = Vector2(116, 48)
+	_skip_btn.custom_minimum_size = Vector2(84, 48)
+
+	var cw := minf(vp_w - 28.0, 980.0)
+	var ch := minf(vp_h - 48.0, 740.0)
+	_credits_card.offset_left = -cw * 0.5
+	_credits_card.offset_right = cw * 0.5
+	_credits_card.offset_top = -ch * 0.5
+	_credits_card.offset_bottom = ch * 0.5
+	_continue_roam_btn.custom_minimum_size = Vector2(minf(300.0, cw * 0.44), 52.0)
+	_return_title_btn.custom_minimum_size = Vector2(minf(260.0, cw * 0.40), 52.0)
 
 
 func _make_gold_panel(bg_color: Color, border_color: Color = GOLD_BORDER_COLOR, margin: int = 16, border_w: int = 2, corner_r: int = 6) -> PanelContainer:
@@ -671,10 +752,13 @@ func _refresh_cutscene_line(reset_typewriter: bool) -> void:
 	else:
 		_next_btn.text = _t("继续 ◆", "Next ◆")
 	_skip_btn.text = _t("跳过", "Skip")
-	_input_hint_lbl.text = _t(
-		"[Enter / Space / E / A] 继续   ·   [Esc / B] 跳过剧情",
-		"[Enter / Space / E / A] Next   ·   [Esc / B] Skip"
-	)
+	if _is_mobile_web():
+		_input_hint_lbl.text = _t("点击对话框继续", "Tap dialogue to continue")
+	else:
+		_input_hint_lbl.text = _t(
+			"[Enter / Space / E / A] 继续   ·   [Esc / B] 跳过剧情",
+			"[Enter / Space / E / A] Next   ·   [Esc / B] Skip"
+		)
 
 
 func _refresh_credits_view() -> void:
@@ -829,6 +913,27 @@ func _input(event: InputEvent) -> void:
 				is_right = true
 
 	if _playing:
+		# Mobile/Pointer: tap anywhere on dialogue panel (excluding Skip / Next buttons) to advance cleanly
+		if event is InputEventScreenTouch:
+			var tev := event as InputEventScreenTouch
+			if tev.pressed and _dialogue_panel != null and _dialogue_panel.get_global_rect().has_point(tev.position):
+				if not _skip_btn.get_global_rect().has_point(tev.position) and not _next_btn.get_global_rect().has_point(tev.position):
+					var now_ms := Time.get_ticks_msec()
+					if now_ms - _last_pointer_advance_ms >= 140:
+						_last_pointer_advance_ms = now_ms
+						get_viewport().set_input_as_handled()
+						_on_next_pressed()
+						return
+		elif event is InputEventMouseButton:
+			var mev := event as InputEventMouseButton
+			if mev.pressed and mev.button_index == MOUSE_BUTTON_LEFT and _dialogue_panel != null and _dialogue_panel.get_global_rect().has_point(mev.position):
+				if not _skip_btn.get_global_rect().has_point(mev.position) and not _next_btn.get_global_rect().has_point(mev.position):
+					var now_ms := Time.get_ticks_msec()
+					if now_ms - _last_pointer_advance_ms >= 140:
+						_last_pointer_advance_ms = now_ms
+						get_viewport().set_input_as_handled()
+						_on_next_pressed()
+						return
 		if is_cancel:
 			get_viewport().set_input_as_handled()
 			skip_cutscene()

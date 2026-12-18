@@ -8,6 +8,7 @@ extends Node
 ## -> Post-Game Free Roam (4-Hero Reunion)!
 
 var _active_scene: Node = null
+var _tilt_shift_lens: HD2DTiltShiftLens = null
 var _pause_menu: SteamPauseMenu = null
 var _party_drawer: PartyStatusDrawer = null
 var _cutscene_ui: CinematicCutsceneUI = null
@@ -16,6 +17,10 @@ var _is_capture_mode: bool = false
 
 
 func _ready() -> void:
+	_tilt_shift_lens = HD2DTiltShiftLens.new()
+	_tilt_shift_lens.name = "HD2DTiltShiftLens"
+	add_child(_tilt_shift_lens)
+
 	_pause_menu = SteamPauseMenu.new()
 	_pause_menu.return_town_requested.connect(func(): _load_market(false))
 	_pause_menu.locale_changed.connect(_on_locale_changed)
@@ -61,7 +66,59 @@ func _ready() -> void:
 		_touch_overlay.set_capture_hidden(true)
 		_run_capture_demo()
 	else:
+		GameState.detect_mobile_environment()
+		var root_vp := get_viewport()
+		if root_vp != null and not root_vp.size_changed.is_connected(_apply_responsive_mobile_scale):
+			root_vp.size_changed.connect(_apply_responsive_mobile_scale)
+		_apply_responsive_mobile_scale()
 		_load_title()
+
+
+func _apply_responsive_mobile_scale() -> void:
+	## HD2D-MOBILE-PERF-01 & HD2D-MOBILE-LAYOUT-01:
+	## Scales logical UI cleanly for Portrait & Landscape phones (zero ant-sized buttons!)
+	## and lowers 3D WebGL2 render scale on mobile GPUs for silky 60 FPS while keeping Desktop 1.0x intact.
+	if _is_capture_mode:
+		return
+	var root_win := get_tree().root
+	if root_win == null:
+		return
+	var win_sz := DisplayServer.window_get_size()
+	var w := float(maxi(1, win_sz.x))
+	var h := float(maxi(1, win_sz.y))
+	if OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var jw := float(JavaScriptBridge.eval("window.innerWidth || 0", true))
+		var jh := float(JavaScriptBridge.eval("window.innerHeight || 0", true))
+		if jw > 0.0 and jh > 0.0:
+			w = jw
+			h = jh
+
+	var is_portrait := w < h
+	var is_small_mobile := GameState.is_mobile_web or is_portrait or mini(int(w), int(h)) <= 620
+	GameState.is_portrait_viewport = is_portrait
+	if is_small_mobile and OS.has_feature("web"):
+		GameState.is_mobile_web = true
+
+	if not is_small_mobile:
+		root_win.content_scale_factor = 1.0
+		root_win.scaling_3d_scale = 1.0
+		return
+
+	if is_portrait:
+		# Base 1920x1080 expand shrinks portrait 390x844 to 0.203x -> 2.45x brings logical width to ~780px!
+		var target_logical_w := 760.0
+		var base_scale := w / 1920.0
+		var desired_scale := w / target_logical_w
+		root_win.content_scale_factor = clampf(desired_scale / maxf(base_scale, 0.05), 1.85, 2.75)
+		root_win.scaling_3d_scale = 0.68 if OS.has_feature("web") else 0.85
+	else:
+		# Landscape phone (e.g. 844x390): lift logical UI by ~1.5x so thumbstick & buttons are ergonomic!
+		var target_logical_h := 680.0
+		var base_scale_l := h / 1080.0
+		var desired_scale_l := h / target_logical_h
+		root_win.content_scale_factor = clampf(desired_scale_l / maxf(base_scale_l, 0.05), 1.25, 1.72)
+		root_win.scaling_3d_scale = 0.72 if OS.has_feature("web") else 0.90
+	Engine.max_fps = 60
 
 
 func _process(_delta: float) -> void:
@@ -129,6 +186,8 @@ func _load_title() -> void:
 	_clear_scene()
 	GameState.current_scene_id = "title"
 	AdaptiveBGM.set_mood("title")
+	if _tilt_shift_lens != null:
+		_tilt_shift_lens.set_lens_mode("title", GameState.is_mobile_web, OS.has_feature("web"))
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(false)
 	var title := TitleScreenScene.new()
@@ -152,6 +211,8 @@ func _load_market(play_prologue_if_unseen: bool = false) -> void:
 	_clear_scene()
 	GameState.current_scene_id = "market"
 	AdaptiveBGM.set_mood("town")
+	if _tilt_shift_lens != null:
+		_tilt_shift_lens.set_lens_mode("overworld", GameState.is_mobile_web, OS.has_feature("web"))
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(true)
 		_party_drawer.refresh()
@@ -224,6 +285,8 @@ func _load_road(post_specter_victory: bool = false) -> void:
 	_clear_scene()
 	GameState.current_scene_id = "road"
 	AdaptiveBGM.set_mood("trail")
+	if _tilt_shift_lens != null:
+		_tilt_shift_lens.set_lens_mode("overworld", GameState.is_mobile_web, OS.has_feature("web"))
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(true)
 		_party_drawer.refresh()
@@ -275,6 +338,8 @@ func _load_battle(enemy_id: String = "painted_beauty", return_to: String = "mark
 	GameState.active_enemy_id = enemy_id
 	GameState.return_scene_after_battle = return_to
 	AdaptiveBGM.set_mood("battle")
+	if _tilt_shift_lens != null:
+		_tilt_shift_lens.set_lens_mode("battle", GameState.is_mobile_web, OS.has_feature("web"))
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(false)
 

@@ -5,6 +5,7 @@ extends Node3D
 
 @export var target: Node3D
 @export var default_fov := 24.5
+@export var portrait_fov_bonus := 9.0
 @export var pitch_degrees := -29.0
 @export var focus_height := 1.05
 @export var distance := 23.5
@@ -37,10 +38,40 @@ func _ready() -> void:
 	_lens.dof_blur_near_transition = near_transition
 	_lens.dof_blur_far_transition = far_transition
 	_lens.dof_blur_amount = blur_amount
+	if _is_mobile_web():
+		# HD2D-MOBILE-PERF-01: Disable full-screen multi-pass DoF blur on mobile WebGL2 for 60 FPS!
+		_lens.dof_blur_near_enabled = false
+		_lens.dof_blur_far_enabled = false
 	camera.attributes = _lens
 	add_child(camera)
 	camera.make_current()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_fov):
+		vp.size_changed.connect(_update_responsive_fov)
+	_update_responsive_fov()
 	snap_to_target()
+
+
+func _is_mobile_web() -> bool:
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_mobile_web" in gs:
+		return bool(gs.get("is_mobile_web"))
+	return false
+
+
+func _update_responsive_fov() -> void:
+	if camera == null:
+		return
+	var is_portrait := false
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and "is_portrait_viewport" in gs:
+		is_portrait = bool(gs.get("is_portrait_viewport"))
+	else:
+		var vp := get_viewport()
+		if vp != null:
+			var sz := vp.get_visible_rect().size
+			is_portrait = sz.x < sz.y
+	camera.fov = default_fov + (portrait_fov_bonus if is_portrait else 0.0)
 
 
 func snap_to_target() -> void:

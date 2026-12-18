@@ -39,6 +39,8 @@ var _shop_rows_lbl := Label.new()
 var _shop_desc_lbl := Label.new()
 var _shop_status_lbl := Label.new()
 var _shop_hint_lbl := Label.new()
+var _shop_buttons: Array[Button] = []
+var _last_tap_ms: int = 0
 
 # Dialogue runtime state
 var _dialogue_open: bool = false
@@ -67,6 +69,74 @@ func _ready() -> void:
 	_dialogue_wrap.visible = false
 	_shop_backdrop.visible = false
 	_quest_panel.visible = false
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
+		vp.size_changed.connect(_update_responsive_layout)
+	_update_responsive_layout()
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _dialogue_wrap == null or _shop_panel == null or _quest_panel == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var vp_h: float = vp_sz.y
+	var is_mob := GameState != null and ("is_mobile_web" in GameState) and bool(GameState.get("is_mobile_web"))
+	var is_narrow := vp_w < 960.0
+
+	if not is_mob and vp_w >= 1024.0:
+		# Desktop 1920x1080 — 100% preserved
+		_dialogue_wrap.offset_left = 180.0
+		_dialogue_wrap.offset_right = -180.0
+		_dialogue_wrap.offset_top = -278.0
+		_dialogue_wrap.offset_bottom = -36.0
+		if _speaker_panel != null:
+			_speaker_panel.offset_right = 440.0
+		if _portrait_frame != null:
+			_portrait_frame.custom_minimum_size = Vector2(128, 128)
+		_portrait_rect.custom_minimum_size = Vector2(120, 120)
+		_dialogue_body.add_theme_font_size_override("font_size", 25)
+		_gold_lbl.add_theme_font_size_override("font_size", 20)
+		_quest_lbl.add_theme_font_size_override("font_size", 18)
+
+		_shop_panel.offset_left = -480.0
+		_shop_panel.offset_right = 480.0
+		_shop_panel.offset_top = -315.0
+		_shop_panel.offset_bottom = 315.0
+		_shop_rows_lbl.add_theme_font_size_override("font_size", 22)
+		for sbtn in _shop_buttons:
+			sbtn.custom_minimum_size = Vector2(150, 48)
+		return
+
+	# Responsive Mobile Portrait & Landscape Layout
+	var dlg_w := minf(vp_w - 28.0, 1180.0)
+	var margin_x := maxf(14.0, (vp_w - dlg_w) * 0.5)
+	_dialogue_wrap.offset_left = margin_x
+	_dialogue_wrap.offset_right = -margin_x
+	_dialogue_wrap.offset_top = -316.0 if is_narrow else -264.0
+	_dialogue_wrap.offset_bottom = -42.0 if is_narrow else -24.0
+	if _speaker_panel != null:
+		_speaker_panel.offset_right = minf(440.0, dlg_w - 24.0)
+	if _portrait_frame != null:
+		var ps := 96 if is_narrow else 120
+		_portrait_frame.custom_minimum_size = Vector2(ps + 8, ps + 8)
+		_portrait_rect.custom_minimum_size = Vector2(ps, ps)
+	_dialogue_body.add_theme_font_size_override("font_size", 21 if is_narrow else 23)
+	_gold_lbl.add_theme_font_size_override("font_size", 16 if is_narrow else 19)
+	_quest_lbl.add_theme_font_size_override("font_size", 13 if is_narrow else 16)
+
+	var sw := minf(vp_w - 28.0, 960.0)
+	var sh := minf(vp_h - 40.0, 630.0)
+	_shop_panel.offset_left = -sw * 0.5
+	_shop_panel.offset_right = sw * 0.5
+	_shop_panel.offset_top = -sh * 0.5
+	_shop_panel.offset_bottom = sh * 0.5
+	_shop_rows_lbl.add_theme_font_size_override("font_size", 18 if is_narrow else 21)
+	var btn_w := minf(150.0, maxf(108.0, (sw - 92.0) * 0.25))
+	for sbtn in _shop_buttons:
+		sbtn.custom_minimum_size = Vector2(btn_w, 50.0 if is_narrow else 46.0)
+		sbtn.add_theme_font_size_override("font_size", 16 if is_narrow else 19)
 
 
 func _make_gold_panel(bg_alpha: float = 0.88, margin: int = 16) -> PanelContainer:
@@ -194,6 +264,7 @@ func _build_ui() -> void:
 	sv.add_child(sep1)
 
 	_shop_rows_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_shop_rows_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shop_rows_lbl.add_theme_font_size_override("font_size", 22)
 	_shop_rows_lbl.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
 	sv.add_child(_shop_rows_lbl)
@@ -240,6 +311,7 @@ func _build_ui() -> void:
 		sbtn.add_theme_stylebox_override("hover", sb)
 		sbtn.pressed.connect(bspec[1])
 		shop_btn_row.add_child(sbtn)
+		_shop_buttons.append(sbtn)
 	sv.add_child(shop_btn_row)
 
 	_shop_panel.add_child(sv)
@@ -512,11 +584,17 @@ func _input(event: InputEvent) -> void:
 	elif _dialogue_open and event is InputEventScreenTouch:
 		var tev := event as InputEventScreenTouch
 		if tev.pressed:
-			is_confirm = true
+			var now_ms := Time.get_ticks_msec()
+			if now_ms - _last_tap_ms >= 140:
+				_last_tap_ms = now_ms
+				is_confirm = true
 	elif _dialogue_open and event is InputEventMouseButton:
 		var mev := event as InputEventMouseButton
 		if mev.pressed and mev.button_index == MOUSE_BUTTON_LEFT:
-			is_confirm = true
+			var now_ms := Time.get_ticks_msec()
+			if now_ms - _last_tap_ms >= 140:
+				_last_tap_ms = now_ms
+				is_confirm = true
 
 	if _dialogue_open:
 		if is_cancel:

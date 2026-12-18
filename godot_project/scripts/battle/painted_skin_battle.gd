@@ -428,6 +428,9 @@ var _boss_shield_crest: OctopathShieldCrest = null
 var _boss_weak_header := Label.new()
 var _boss_weak_row := HBoxContainer.new()
 var _boss_whisper_panel: PanelContainer = null
+var _cmd_panel: PanelContainer = null
+var _btn_bm: Button = null
+var _btn_bp: Button = null
 var _boss_lbl := Label.new()
 var _boss_hp_fill := ColorRect.new()
 var _portrait_cache: Dictionary = {}
@@ -492,6 +495,10 @@ func _tune_battle_environment() -> void:
 	env.glow_intensity = 0.48
 	env.glow_bloom = 0.18
 	env.glow_hdr_threshold = 1.10
+	if GameState.is_mobile_web:
+		env.glow_enabled = false
+		env.fog_enabled = false
+		env.ambient_light_energy = 1.12
 	if not OS.has_feature("web"):
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_density = 0.014
@@ -619,7 +626,7 @@ func _spawn_stalactite(parent: Node3D, pos: Vector3, radius: float, height: floa
 	parent.add_child(mi)
 
 
-func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: float) -> void:
+func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: float, add_light: bool = true) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	parent.add_child(root)
@@ -710,15 +717,17 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 		sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sl)
 
-	var light := HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(0.0, 1.85, 0.35),
-		VERMILION_BRAZIER_COLOR,
-		energy,
-		range_m,
-		false
-	)
-	light.omni_attenuation = 1.55
-	root.add_child(light)
+	var light: OmniLight3D = null
+	if add_light:
+		light = HD2DSceneHelpers.make_warm_lantern_light(
+			Vector3(0.0, 1.85, 0.35),
+			VERMILION_BRAZIER_COLOR,
+			energy,
+			range_m,
+			false
+		)
+		light.omni_attenuation = 1.55
+		root.add_child(light)
 
 	_flank_braziers.append({
 		"light": light,
@@ -730,6 +739,7 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 
 
 func _build_sanctum_stage() -> void:
+	var is_mob := GameState.is_mobile_web
 	var stage_root := Node3D.new()
 	stage_root.name = "OctopathCavernTempleStage"
 	add_child(stage_root)
@@ -738,9 +748,9 @@ func _build_sanctum_stage() -> void:
 	# Pitch -26 deg, yaw -38 deg front-lights combatants and throws a long diagonal Boss shadow across the bright center floor!
 	var key_dir := DirectionalLight3D.new()
 	key_dir.light_color = Color(0.95, 0.90, 0.82)
-	key_dir.light_energy = 0.86
+	key_dir.light_energy = 1.05 if is_mob else 0.86
 	key_dir.rotation_degrees = Vector3(-26.0, -38.0, 0.0)
-	key_dir.shadow_enabled = true
+	key_dir.shadow_enabled = not is_mob
 	key_dir.shadow_opacity = 0.90
 	key_dir.shadow_bias = 0.03
 	key_dir.directional_shadow_max_distance = 38.0
@@ -750,45 +760,46 @@ func _build_sanctum_stage() -> void:
 	_stage_spotlight = SpotLight3D.new()
 	_stage_spotlight.position = Vector3(-0.35, 9.4, 2.4)
 	_stage_spotlight.light_color = Color(1.0, 0.95, 0.86)
-	_stage_spotlight.light_energy = 5.6
+	_stage_spotlight.light_energy = 6.2 if is_mob else 5.6
 	_stage_spotlight.spot_range = 17.5
 	_stage_spotlight.spot_angle = 35.0
 	_stage_spotlight.spot_angle_attenuation = 1.90
 	_stage_spotlight.spot_attenuation = 1.12
-	_stage_spotlight.shadow_enabled = not OS.has_feature("web")
+	_stage_spotlight.shadow_enabled = (not OS.has_feature("web")) and (not is_mob)
 	_stage_spotlight.light_volumetric_fog_energy = 2.1
 	stage_root.add_child(_stage_spotlight)
 	_stage_spotlight.look_at(Vector3(-0.35, 0.0, -0.35), Vector3.UP)
 
-	# Focused center floor pool bounce (warm dusty stone spotlight!)
-	_stage_pool_omni = OmniLight3D.new()
-	_stage_pool_omni.position = Vector3(-0.3, 2.8, 0.2)
-	_stage_pool_omni.light_color = Color(1.0, 0.94, 0.82)
-	_stage_pool_omni.light_energy = 3.8
-	_stage_pool_omni.omni_range = 10.2
-	_stage_pool_omni.omni_attenuation = 1.45
-	_stage_pool_omni.light_volumetric_fog_energy = 1.15
-	stage_root.add_child(_stage_pool_omni)
+	if not is_mob:
+		# Focused center floor pool bounce (warm dusty stone spotlight!)
+		_stage_pool_omni = OmniLight3D.new()
+		_stage_pool_omni.position = Vector3(-0.3, 2.8, 0.2)
+		_stage_pool_omni.light_color = Color(1.0, 0.94, 0.82)
+		_stage_pool_omni.light_energy = 3.8
+		_stage_pool_omni.omni_range = 10.2
+		_stage_pool_omni.omni_attenuation = 1.45
+		_stage_pool_omni.light_volumetric_fog_energy = 1.15
+		stage_root.add_child(_stage_pool_omni)
 
-	# Cool slate-blue cavern cliff illumination across the monumental vertical ruined temple wall!
-	var back_rim := SpotLight3D.new()
-	back_rim.position = Vector3(1.0, 7.6, -1.2)
-	back_rim.light_color = Color(0.56, 0.74, 0.96)
-	back_rim.light_energy = 4.6
-	back_rim.spot_range = 18.0
-	back_rim.spot_angle = 54.0
-	back_rim.spot_angle_attenuation = 1.5
-	stage_root.add_child(back_rim)
-	back_rim.look_at(Vector3(0.6, 2.8, -6.6), Vector3.UP)
+		# Cool slate-blue cavern cliff illumination across the monumental vertical ruined temple wall!
+		var back_rim := SpotLight3D.new()
+		back_rim.position = Vector3(1.0, 7.6, -1.2)
+		back_rim.light_color = Color(0.56, 0.74, 0.96)
+		back_rim.light_energy = 4.6
+		back_rim.spot_range = 18.0
+		back_rim.spot_angle = 54.0
+		back_rim.spot_angle_attenuation = 1.5
+		stage_root.add_child(back_rim)
+		back_rim.look_at(Vector3(0.6, 2.8, -6.6), Vector3.UP)
 
-	for wash_pos in [Vector3(-6.2, 5.4, -2.6), Vector3(-1.8, 5.6, -3.2), Vector3(3.8, 5.6, -3.0)]:
-		var wall_wash := OmniLight3D.new()
-		wall_wash.position = wash_pos
-		wall_wash.light_color = Color(0.52, 0.72, 0.96)
-		wall_wash.light_energy = 4.2
-		wall_wash.omni_range = 17.5
-		wall_wash.omni_attenuation = 1.15
-		stage_root.add_child(wall_wash)
+		for wash_pos in [Vector3(-6.2, 5.4, -2.6), Vector3(-1.8, 5.6, -3.2), Vector3(3.8, 5.6, -3.0)]:
+			var wall_wash := OmniLight3D.new()
+			wall_wash.position = wash_pos
+			wall_wash.light_color = Color(0.52, 0.72, 0.96)
+			wall_wash.light_energy = 4.2
+			wall_wash.omni_range = 17.5
+			wall_wash.omni_attenuation = 1.15
+			stage_root.add_child(wall_wash)
 
 	# 3. Dusty-Stone Flagstone Battle Floor with Pixel Normal/Roughness/AO Relief
 	var floor_mat := _make_stage_stone_mat(
@@ -869,7 +880,7 @@ func _build_sanctum_stage() -> void:
 		[Vector3(-3.6, 1.25, -5.8), Vector3(2.4, 0.55, 1.2), Vector3(0, -4, 0), wall_deep_mat],
 	]
 	for b in back_buttresses:
-		_spawn_rock_block(stage_root, b[0], b[1], b[2], b[3], true)
+		_spawn_rock_block(stage_root, b[0], b[1], b[2], b[3], not is_mob)
 
 	# 5. Hanging Dark Cavern Stalactites & Top-Right Overhang Eave Silhouette (matches Reference 2!)
 	var stalactite_dark_mat := StandardMaterial3D.new()
@@ -954,14 +965,16 @@ func _build_sanctum_stage() -> void:
 
 	# 7. Dual Glowing Warm Flank Torch Braziers (left edge & right-rear behind party, matching Reference 2!)
 	_flank_braziers.clear()
-	_spawn_flank_brazier(stage_root, Vector3(-6.8, 0.0, -2.0), 3.4, 7.6)
-	_spawn_flank_brazier(stage_root, Vector3(3.2, 0.0, -3.5), 3.8, 7.2)
+	_spawn_flank_brazier(stage_root, Vector3(-6.8, 0.0, -2.0), 3.4, 7.6, not is_mob)
+	_spawn_flank_brazier(stage_root, Vector3(3.2, 0.0, -3.5), 3.8, 7.2, not is_mob)
 
 	# 8. Drifting Low-Lying Translucent Ground Mist Along Base of Back Wall
 	_mist_mats.clear()
 	var mist_shader := Shader.new()
 	mist_shader.code = MIST_SHADER_CODE
 	var mist_layers: Array = [
+		[Vector3(-0.5, 1.15, -3.55), Vector2(18.5, 3.0), 0.042, Color(0.62, 0.74, 0.84, 0.24)],
+	] if is_mob else [
 		[Vector3(-0.5, 1.15, -3.55), Vector2(18.5, 3.0), 0.042, Color(0.62, 0.74, 0.84, 0.24)],
 		[Vector3(0.4, 1.45, -4.45), Vector2(20.5, 3.6), -0.032, Color(0.54, 0.68, 0.80, 0.22)],
 		[Vector3(-1.2, 0.95, -2.75), Vector2(15.0, 2.2), 0.055, Color(0.66, 0.76, 0.85, 0.16)],
@@ -995,16 +1008,17 @@ func _build_sanctum_stage() -> void:
 	stage_root.add_child(_boss_beam)
 
 	# 10. Boss Concentrated Aura Light (tight range so dark cavern vignette stays strong!)
-	var initial_aura := VERMILION_AURA_COLOR if is_boss_fight else GHOST_EMERALD_COLOR
-	_boss_aura_light = HD2DSceneHelpers.make_warm_lantern_light(
-		Vector3(-3.6, 2.4, -0.35),
-		initial_aura,
-		2.4,
-		6.8,
-		false
-	)
-	_boss_aura_light.omni_attenuation = 1.75
-	stage_root.add_child(_boss_aura_light)
+	if not is_mob:
+		var initial_aura := VERMILION_AURA_COLOR if is_boss_fight else GHOST_EMERALD_COLOR
+		_boss_aura_light = HD2DSceneHelpers.make_warm_lantern_light(
+			Vector3(-3.6, 2.4, -0.35),
+			initial_aura,
+			2.4,
+			6.8,
+			false
+		)
+		_boss_aura_light.omni_attenuation = 1.75
+		stage_root.add_child(_boss_aura_light)
 
 
 func _build_boss_shadow_and_wisps() -> void:
@@ -1050,7 +1064,7 @@ void fragment() {
 	wisp_shader.code = WISP_SHADER_CODE
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261220
-	var count := 18
+	var count := 6 if GameState.is_mobile_web else 18
 	for i in range(count):
 		var mi := MeshInstance3D.new()
 		var qm := QuadMesh.new()
@@ -1116,16 +1130,17 @@ func _build_combatants() -> void:
 	var enemy_frames := str(enemy_data.get("frames_path", PAINTED_BEAUTY_FRAMES))
 	var enemy_px := 0.0155 if is_boss_fight else 0.0145
 	var enemy_world_h := BOSS_P1_WORLD_HEIGHT if enemy_id == "painted_beauty" else (BOSS_P2_WORLD_HEIGHT if is_boss_fight else 2.65)
+	var cast_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if GameState.is_mobile_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if ResourceLoader.exists(enemy_frames):
 		boss_actor = HD2DAnimatedActor.create_from_frames(enemy_frames, enemy_px, enemy_world_h)
-		boss_actor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		boss_actor.cast_shadow = cast_mode
 		if boss_actor.is_8way_capable:
 			boss_actor.set_facing_dir8("e", "idle", true)
 		boss_node.add_child(boss_actor)
 	else:
 		var sp_path := str(enemy_data.get("sprite_path", PAINTED_BEAUTY_SPRITE))
 		var sp := HD2DSceneHelpers.make_pixel_sprite3d(sp_path, enemy_px)
-		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		sp.cast_shadow = cast_mode
 		boss_sprite = sp
 		boss_node.add_child(sp)
 
@@ -1142,7 +1157,7 @@ func _build_combatants() -> void:
 		add_child(n)
 		var frames_path := str(GameState.party[i].get("frames", ""))
 		var actor := HD2DAnimatedActor.create_from_frames(frames_path, 0.0115, HERO_WORLD_HEIGHT)
-		actor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		actor.cast_shadow = cast_mode
 		actor.set_facing_dir8("w", "idle", true)
 		n.add_child(actor)
 		party_nodes.append(n)
@@ -1161,10 +1176,11 @@ func _build_combatants() -> void:
 
 func _build_camera() -> void:
 	cam_rig = HD2DCameraRig.new()
-	cam_rig.position = Vector3(-0.15, 1.85, 0.0)
+	cam_rig.position = Vector3(-0.65, 1.85, 0.0) if GameState.is_portrait_viewport else Vector3(-0.15, 1.85, 0.0)
 	cam_rig.pitch_degrees = -20.2
 	cam_rig.default_fov = 22.5
-	cam_rig.distance = 20.5
+	cam_rig.portrait_fov_bonus = 16.5
+	cam_rig.distance = 28.5 if GameState.is_portrait_viewport else 20.5
 	cam_rig.focus_height = 1.85
 	cam_rig.focus_margin = 2.6
 	cam_rig.blur_amount = 0.135
@@ -1377,15 +1393,15 @@ func _build_battle_hud() -> void:
 	root_ui.add_child(_boss_whisper_panel)
 
 	# 5. Sleek Bottom-Right Command Menu (translucent dark-slate + crisp gold hairline + >=44px touch targets)
-	var c_box := _make_sleek_cmd_panel()
-	c_box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	c_box.offset_left = -468
-	c_box.offset_right = -20
-	c_box.offset_top = -316
-	c_box.offset_bottom = -18
+	_cmd_panel = _make_sleek_cmd_panel()
+	_cmd_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_cmd_panel.offset_left = -468
+	_cmd_panel.offset_right = -20
+	_cmd_panel.offset_top = -316
+	_cmd_panel.offset_bottom = -18
 	var c_col := VBoxContainer.new()
 	c_col.add_theme_constant_override("separation", 6)
-	c_box.add_child(c_col)
+	_cmd_panel.add_child(c_col)
 
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 6)
@@ -1395,19 +1411,19 @@ func _build_battle_hud() -> void:
 	_cmd_header_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
 	top_row.add_child(_cmd_header_lbl)
 
-	var btn_bm := Button.new()
-	btn_bm.text = "BP- [Q]"
-	_style_cmd_btn(btn_bm, false, 44.0)
-	btn_bm.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	btn_bm.pressed.connect(func(): _adjust_boost(-1))
-	top_row.add_child(btn_bm)
+	_btn_bm = Button.new()
+	_btn_bm.text = "BP- [Q]"
+	_style_cmd_btn(_btn_bm, false, 44.0)
+	_btn_bm.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn_bm.pressed.connect(func(): _adjust_boost(-1))
+	top_row.add_child(_btn_bm)
 
-	var btn_bp := Button.new()
-	btn_bp.text = "BP+ [E]"
-	_style_cmd_btn(btn_bp, true, 44.0)
-	btn_bp.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	btn_bp.pressed.connect(func(): _adjust_boost(1))
-	top_row.add_child(btn_bp)
+	_btn_bp = Button.new()
+	_btn_bp.text = "BP+ [E]"
+	_style_cmd_btn(_btn_bp, true, 44.0)
+	_btn_bp.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn_bp.pressed.connect(func(): _adjust_boost(1))
+	top_row.add_child(_btn_bp)
 	c_col.add_child(top_row)
 
 	_cmd_vbox.add_theme_constant_override("separation", 5)
@@ -1429,18 +1445,117 @@ func _build_battle_hud() -> void:
 	)
 	hint_row.add_child(_retreat_btn)
 	c_col.add_child(hint_row)
-	root_ui.add_child(c_box)
+	root_ui.add_child(_cmd_panel)
 
 	# 6. Action / Break / Phase-2 Banner cleanly positioned below turn order strip
 	_banner_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_banner_lbl.offset_left = 18
+	_banner_lbl.offset_right = -18
 	_banner_lbl.offset_top = 92
 	_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_banner_lbl.add_theme_font_size_override("font_size", 36)
 	_banner_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.44))
 	_banner_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.09))
 	_banner_lbl.add_theme_constant_override("outline_size", 7)
 	root_ui.add_child(_banner_lbl)
+
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_battle_hud):
+		vp.size_changed.connect(_update_responsive_battle_hud)
+	_update_responsive_battle_hud()
+
+
+func _is_narrow_portrait() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var vp_sz := vp.get_visible_rect().size
+	return vp_sz.x < 960.0
+
+
+func _update_responsive_battle_hud() -> void:
+	var vp := get_viewport()
+	if vp == null or _turn_bar == null or _cmd_panel == null or _boss_whisper_panel == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var is_narrow := vp_w < 960.0
+	var btn_h := 52.0 if is_narrow else 44.0
+
+	if is_narrow:
+		# Portrait Mobile Layout: side-by-side compact Turn Bar & Party Stack + bottom-centered Touch Command Menu
+		_turn_bar.scale = Vector2(0.76, 0.76)
+		_turn_bar.offset_left = 10.0
+		_turn_bar.offset_top = 12.0
+
+		_party_stack.offset_left = -242.0
+		_party_stack.offset_right = -12.0
+		_party_stack.offset_top = 12.0
+		_party_stack.add_theme_constant_override("separation", 4)
+		for row in _party_rows:
+			row.custom_minimum_size = Vector2(230.0, 56.0)
+			row.queue_redraw()
+
+		var cw := minf(vp_w - 28.0, 460.0)
+		_cmd_panel.anchor_left = 0.5
+		_cmd_panel.anchor_right = 0.5
+		_cmd_panel.anchor_top = 1.0
+		_cmd_panel.anchor_bottom = 1.0
+		_cmd_panel.offset_left = -cw * 0.5
+		_cmd_panel.offset_right = cw * 0.5
+		_cmd_panel.offset_bottom = -42.0
+		_cmd_panel.offset_top = -426.0
+
+		_boss_whisper_panel.anchor_left = 0.0
+		_boss_whisper_panel.anchor_right = 0.0
+		_boss_whisper_panel.anchor_top = 1.0
+		_boss_whisper_panel.anchor_bottom = 1.0
+		_boss_whisper_panel.offset_left = 14.0
+		_boss_whisper_panel.offset_right = minf(vp_w - 14.0, 380.0)
+		_boss_whisper_panel.offset_top = -486.0
+		_boss_whisper_panel.offset_bottom = -434.0
+
+		_banner_lbl.offset_top = 110.0
+		_banner_lbl.add_theme_font_size_override("font_size", 26)
+	else:
+		# Desktop 1920x1080 & Mobile Landscape — exact framing
+		_turn_bar.scale = Vector2.ONE
+		_turn_bar.offset_left = 18.0
+		_turn_bar.offset_top = 12.0
+
+		_party_stack.offset_left = -286.0
+		_party_stack.offset_right = -16.0
+		_party_stack.offset_top = 14.0
+		_party_stack.add_theme_constant_override("separation", 6)
+		for row in _party_rows:
+			row.custom_minimum_size = Vector2(268.0, 60.0)
+			row.queue_redraw()
+
+		_cmd_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_cmd_panel.offset_left = -468.0
+		_cmd_panel.offset_right = -20.0
+		_cmd_panel.offset_top = -316.0
+		_cmd_panel.offset_bottom = -18.0
+
+		_boss_whisper_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		_boss_whisper_panel.offset_left = 20.0
+		_boss_whisper_panel.offset_right = 280.0
+		_boss_whisper_panel.offset_top = -68.0
+		_boss_whisper_panel.offset_bottom = -18.0
+
+		_banner_lbl.offset_top = 92.0
+		_banner_lbl.add_theme_font_size_override("font_size", 36)
+
+	if _btn_bm != null:
+		_btn_bm.custom_minimum_size.y = btn_h
+	if _btn_bp != null:
+		_btn_bp.custom_minimum_size.y = btn_h
+	_retreat_btn.custom_minimum_size.y = btn_h
+	for cb in _cmd_buttons:
+		if is_instance_valid(cb):
+			cb.custom_minimum_size.y = btn_h
 
 
 func _adjust_boost(delta_bp: int) -> void:
@@ -1562,8 +1677,11 @@ func _refresh_hud() -> void:
 		_turn_bar.update_queue(active_slot, curr_q, next_q, boss_phase2)
 
 	# 2. Frameless Top-Right Party Status Stack (BP pips + emerald HP + sapphire SP)
+	var is_narrow := _is_narrow_portrait()
+	var row_sz := Vector2(230.0, 56.0) if is_narrow else Vector2(268.0, 60.0)
 	while _party_rows.size() < GameState.party.size():
 		var row := OctopathPartyStatusRow.new()
+		row.custom_minimum_size = row_sz
 		_party_stack.add_child(row)
 		_party_rows.append(row)
 	while _party_rows.size() > GameState.party.size():
@@ -1614,7 +1732,10 @@ func _refresh_hud() -> void:
 			wh_sb.border_color = Color(0.34, 0.96, 0.74, 0.85) if boss_phase2 else Color(0.88, 0.74, 0.42, 0.82)
 
 	# 5. Sleek Bottom-Right Command Menu
-	_hint_lbl.text = GameState.t("[W/S] 选指令 · [Enter]/点击", "[W/S] Select · [Enter]/Click")
+	if GameState.is_mobile_web or is_narrow:
+		_hint_lbl.text = GameState.t("点击技能释放 · BP+/- 增幅", "Tap skill · BP+/- Boost")
+	else:
+		_hint_lbl.text = GameState.t("[W/S] 选指令 · [Enter]/点击", "[W/S] Select · [Enter]/Click")
 	if not is_boss_fight and GameState.party.size() == 1:
 		_retreat_btn.text = GameState.t("脱身 [F1]", "Flee [F1]")
 	else:
@@ -1648,7 +1769,8 @@ func _refresh_hud() -> void:
 				GameState.t(it["name_zh"], it["name_en"]),
 				int(entry["qty"])
 			]
-		_style_cmd_btn(btn, c_idx == selected_cmd_idx, 44.0)
+		var cmd_btn_h := 52.0 if is_narrow else 44.0
+		_style_cmd_btn(btn, c_idx == selected_cmd_idx, cmd_btn_h)
 		var captured_idx := c_idx
 		btn.pressed.connect(func():
 			selected_cmd_idx = captured_idx
@@ -1678,9 +1800,10 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true, spawn_burst: 
 		boss_sprite.queue_free()
 		boss_sprite = null
 
+	var p2_cast_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if GameState.is_mobile_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if ResourceLoader.exists(AZURE_YAKSHA_FRAMES):
 		boss_actor = HD2DAnimatedActor.create_from_frames(AZURE_YAKSHA_FRAMES, 0.022, BOSS_P2_WORLD_HEIGHT)
-		boss_actor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		boss_actor.cast_shadow = p2_cast_mode
 		boss_actor._base_modulate = Color(0.95, 1.0, 0.98, 1.0)
 		boss_actor.modulate = boss_actor._base_modulate
 		if boss_actor.is_8way_capable:
@@ -1690,7 +1813,7 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true, spawn_burst: 
 		boss_actor.flash_hit(Color(0.65, 2.4, 2.0, 1.0), 0.24)
 	else:
 		boss_sprite = HD2DSceneHelpers.make_pixel_sprite3d(AZURE_YAKSHA_SPRITE, 0.022)
-		boss_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		boss_sprite.cast_shadow = p2_cast_mode
 		boss_node.add_child(boss_sprite)
 
 	# 2. Shift Boss aura, volumetric beam & mist accents toward spectral jade/magenta while preserving dark cavern vignette!
@@ -1709,7 +1832,7 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true, spawn_burst: 
 		# Keep outer cavern dark & atmospheric so focal_vignette_ratio remains >= 2.2!
 		_world_env.environment.fog_light_color = Color(0.04, 0.09, 0.12)
 		_world_env.environment.ambient_light_color = Color(0.07, 0.12, 0.15)
-		_world_env.environment.ambient_light_energy = 0.22
+		_world_env.environment.ambient_light_energy = 0.62 if GameState.is_mobile_web else 0.22
 
 	_update_boss_wisp_palette()
 
@@ -2066,8 +2189,9 @@ func _process(delta: float) -> void:
 			var badge_sz := _boss_world_badge.size
 			if badge_sz.x < 10.0:
 				badge_sz = _boss_world_badge.get_combined_minimum_size()
+			var bottom_keepout := 492.0 if _is_narrow_portrait() else 84.0
 			var bx := clampf(screen_pt.x - badge_sz.x * 0.5, 24.0, maxf(24.0, vp_size.x - badge_sz.x - 24.0))
-			var by := clampf(screen_pt.y + 4.0, 100.0, maxf(100.0, vp_size.y - badge_sz.y - 84.0))
+			var by := clampf(screen_pt.y + 4.0, 100.0, maxf(100.0, vp_size.y - badge_sz.y - bottom_keepout))
 			_boss_world_badge.position = Vector2(bx, by)
 
 

@@ -150,6 +150,10 @@ static func create_from_frames(tres_path: String, px_size: float = 0.0096, targe
 
 func enable_occluded_silhouette(rim_color: Color = Color(1.0, 0.82, 0.34, 0.92), outline_px: float = 2.0) -> void:
 	## Enables true GPU depth-tested behind-wall glowing outline synced to every live animation frame!
+	## On mobile WebGL2 tile GPUs, skip expensive mid-frame hint_depth_texture copy to hold smooth 60 FPS.
+	var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+	if gs != null and bool(gs.get("is_mobile_web")):
+		return
 	var sh := ResourceLoader.load(OCCLUDE_SHADER_PATH) as Shader
 	if sh == null:
 		return

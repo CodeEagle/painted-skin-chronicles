@@ -35,6 +35,8 @@ var _toast_timer: float = 0.0
 var _backdrop := ColorRect.new()
 var _center := CenterContainer.new()
 var _panel := PanelContainer.new()
+var _frame_style: StyleBoxFlat
+var _vbox := VBoxContainer.new()
 var _title_lbl := Label.new()
 var _subtitle_lbl := Label.new()
 var _toast_lbl := Label.new()
@@ -54,8 +56,53 @@ func _ready() -> void:
 	_build_ui()
 	_backdrop.visible = false
 	_center.visible = false
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_responsive_layout):
+		vp.size_changed.connect(_update_responsive_layout)
+	_update_responsive_layout()
 	_refresh_labels()
 	_refresh_selection_visuals()
+
+
+func _update_responsive_layout() -> void:
+	var vp := get_viewport()
+	if vp == null or _panel == null or _frame_style == null:
+		return
+	var vp_sz := vp.get_visible_rect().size
+	var vp_w: float = vp_sz.x
+	var vp_h: float = vp_sz.y
+	var is_compact := vp_w < 960.0 or vp_h < 720.0
+
+	if not is_compact:
+		_panel.custom_minimum_size = Vector2(740.0, 620.0)
+		_frame_style.content_margin_left = 34.0
+		_frame_style.content_margin_right = 34.0
+		_frame_style.content_margin_top = 26.0
+		_frame_style.content_margin_bottom = 22.0
+		_vbox.add_theme_constant_override("separation", 10)
+		_title_lbl.add_theme_font_size_override("font_size", 32)
+		for i in range(_row_panels.size()):
+			_row_panels[i].custom_minimum_size = Vector2(0.0, 48.0)
+			_row_name_lbls[i].add_theme_font_size_override("font_size", 22)
+			_row_value_lbls[i].add_theme_font_size_override("font_size", 21)
+		return
+
+	var pw := minf(vp_w - 28.0, 740.0)
+	var ph := minf(vp_h - 32.0, 620.0)
+	_panel.custom_minimum_size = Vector2(pw, ph)
+	_frame_style.content_margin_left = 18.0
+	_frame_style.content_margin_right = 18.0
+	_frame_style.content_margin_top = 14.0
+	_frame_style.content_margin_bottom = 14.0
+	var short_h := vp_h < 700.0
+	_vbox.add_theme_constant_override("separation", 5 if short_h else 8)
+	_title_lbl.add_theme_font_size_override("font_size", 24 if short_h else 26)
+	var row_h := 38.0 if short_h else 50.0
+	var lbl_sz := 18 if short_h else 20
+	for i in range(_row_panels.size()):
+		_row_panels[i].custom_minimum_size = Vector2(0.0, row_h)
+		_row_name_lbls[i].add_theme_font_size_override("font_size", lbl_sz)
+		_row_value_lbls[i].add_theme_font_size_override("font_size", lbl_sz - 1)
 
 
 func open_menu() -> void:
@@ -68,6 +115,7 @@ func open_menu() -> void:
 	_sync_volume_from_state()
 	_backdrop.visible = true
 	_center.visible = true
+	_update_responsive_layout()
 	if pause_tree_when_open and get_tree() != null:
 		_was_tree_paused = get_tree().paused
 		get_tree().paused = true
@@ -216,25 +264,25 @@ func _build_ui() -> void:
 	add_child(_center)
 
 	# Octopath-style dark-slate + antique-gold PanelContainer
-	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.08, 0.11, 0.16, 0.96)
-	frame_style.border_color = Color(0.84, 0.67, 0.34, 0.96)
-	frame_style.set_border_width_all(3)
-	frame_style.set_corner_radius_all(6)
-	frame_style.content_margin_left = 34.0
-	frame_style.content_margin_right = 34.0
-	frame_style.content_margin_top = 26.0
-	frame_style.content_margin_bottom = 22.0
-	frame_style.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
-	frame_style.shadow_size = 18
+	_frame_style = StyleBoxFlat.new()
+	_frame_style.bg_color = Color(0.08, 0.11, 0.16, 0.96)
+	_frame_style.border_color = Color(0.84, 0.67, 0.34, 0.96)
+	_frame_style.set_border_width_all(3)
+	_frame_style.set_corner_radius_all(6)
+	_frame_style.content_margin_left = 34.0
+	_frame_style.content_margin_right = 34.0
+	_frame_style.content_margin_top = 26.0
+	_frame_style.content_margin_bottom = 22.0
+	_frame_style.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
+	_frame_style.shadow_size = 18
 
 	_panel.custom_minimum_size = Vector2(740.0, 620.0)
-	_panel.add_theme_stylebox_override("panel", frame_style)
+	_panel.add_theme_stylebox_override("panel", _frame_style)
 	_center.add_child(_panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	_panel.add_child(vbox)
+	_vbox.add_theme_constant_override("separation", 10)
+	_panel.add_child(_vbox)
+	var vbox := _vbox
 
 	# Header
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -245,6 +293,7 @@ func _build_ui() -> void:
 	vbox.add_child(_title_lbl)
 
 	_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle_lbl.add_theme_font_size_override("font_size", 18)
 	_subtitle_lbl.add_theme_color_override("font_color", Color(0.76, 0.72, 0.62))
 	vbox.add_child(_subtitle_lbl)
@@ -338,6 +387,7 @@ func _build_ui() -> void:
 
 	# Steam Deck / Keyboard controls hint footer
 	_footer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_footer_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_footer_lbl.add_theme_font_size_override("font_size", 17)
 	_footer_lbl.add_theme_color_override("font_color", Color(0.84, 0.78, 0.64))
 	vbox.add_child(_footer_lbl)
