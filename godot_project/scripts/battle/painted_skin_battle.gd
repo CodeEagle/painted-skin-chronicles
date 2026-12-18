@@ -1,13 +1,14 @@
 class_name PaintedSkinBattleScene
 extends Node3D
-## Painted Skin: Taiyuan Nocturne — Octopath-Style HD-2D Break & Boost Tactical Battle
-## Supports Field Ghost Skirmishes ("paper_wisp", "grave_specter") &
-## Signature Dual-Form Boss ("painted_beauty" -> LIVE Phase-2 "azure_yaksha" Transformation)!
+## Painted Skin: Taiyuan Nocturne — Dynamic-Party Octopath-Style HD-2D Break & Boost Tactical Battle
+## Supports 1-Hero Solo Skirmishes (Act 3 Wang Sheng), 2-Hero Exorcism Showdown (Act 4B Daoist + Lady Chen),
+## and 4-Hero Reunion Post-Game Mastery ("painted_beauty" -> LIVE Phase-2 "azure_yaksha" Transformation)!
 ## Features:
-## - Animated HD2DAnimatedActor heroes & foes (idle, attack, cast, hurt, victory)
-## - LIVE Phase-2 Transformation (<= 50% HP): live boss sprite swap to azure_yaksha_frames.tres (0.0168),
+## - Uniform world-height normalized HD2DAnimatedActor heroes (2.35m facing W) & Boss (2.55m -> 3.25m facing E)
+## - Party-size dynamic HP/Shield/ATK/Weakness scaling
+## - LIVE Phase-2 Transformation (<= 50% HP): live boss sprite swap to azure_yaksha_frames.tres,
 ##   vermilion-crimson -> ghost-emerald storm arena light flip, 36 spectral jade+crimson crystal shards,
-##   max shield -> 8, AdaptiveBGM.set_mood("boss_p2"), and phase2_transform_requested signal!
+##   AdaptiveBGM.set_mood("boss_p2"), and phase2_transform_requested signal!
 ## - BattleVFXLayer: 3D World-Space Floating Damage/Heal Numbers + 5-Element 3D Skill VFX
 ## - GothicRainAtmosphere ("sanctum"), Clickable Web/Desktop Command Panel + Keyboard/Gamepad support
 
@@ -25,6 +26,10 @@ const VERMILION_BRAZIER_COLOR := Color(1.0, 0.42, 0.24)
 const VERMILION_AURA_COLOR := Color(0.96, 0.30, 0.26)
 const GHOST_EMERALD_COLOR := Color(0.24, 0.96, 0.68)
 const CINNABAR_SHARD_COLOR := Color(0.96, 0.28, 0.26)
+
+const HERO_WORLD_HEIGHT: float = 2.35
+const BOSS_P1_WORLD_HEIGHT: float = 2.55
+const BOSS_P2_WORLD_HEIGHT: float = 3.25
 
 var enemy_id: String = "painted_beauty"
 var enemy_data: Dictionary = {}
@@ -45,6 +50,8 @@ var boss_hp: int = 2400
 var boss_max_hp: int = 2400
 var boss_shield: int = 6
 var boss_max_shield: int = 6
+var phase2_max_shield: int = 8
+var enemy_atk: int = 112
 var boss_broken: bool = false
 var boss_phase2: bool = false
 var boss_weaknesses: Array = ["sword", "fire", "light", "frost"]
@@ -78,6 +85,9 @@ var _retreat_btn := Button.new()
 
 
 func _ready() -> void:
+	if GameState.party.is_empty():
+		GameState.set_active_party(["wang_sheng"], false)
+
 	enemy_id = GameState.active_enemy_id
 	if enemy_id.is_empty():
 		enemy_id = "painted_beauty"
@@ -87,11 +97,7 @@ func _ready() -> void:
 		enemy_data = RPGData.get_enemy(enemy_id)
 
 	is_boss_fight = bool(enemy_data.get("is_boss", enemy_id == "painted_beauty" or enemy_id == "azure_yaksha"))
-	boss_max_hp = int(enemy_data.get("max_hp", 2400))
-	boss_hp = boss_max_hp
-	boss_max_shield = int(enemy_data.get("max_shield", 6))
-	boss_shield = boss_max_shield
-	boss_weaknesses = Array(enemy_data.get("weaknesses", ["sword", "fire", "light", "frost"]))
+	_apply_party_scaling()
 
 	_world_env = HD2DSceneHelpers.build_hd2d_environment(true)
 	add_child(_world_env)
@@ -106,6 +112,87 @@ func _ready() -> void:
 
 	if enemy_id == "azure_yaksha":
 		_trigger_yaksha_phase2_transformation(false)
+
+
+func _apply_party_scaling() -> void:
+	var party_count := maxi(1, GameState.party.size())
+	var base_hp := int(enemy_data.get("max_hp", 2400))
+	var base_shield := int(enemy_data.get("max_shield", 6))
+	var base_atk := int(enemy_data.get("atk", 112))
+	boss_weaknesses = Array(enemy_data.get("weaknesses", ["sword", "fire", "light", "frost"])).duplicate()
+
+	if is_boss_fight:
+		if party_count <= 2:
+			# Act 4B 2-Hero Exorcism Showdown (Iron-Crown Daoist + Lady Chen)
+			boss_max_hp = 1650
+			boss_max_shield = 4
+			phase2_max_shield = 6
+			enemy_atk = 78
+			boss_weaknesses = ["sword", "light", "fire"]
+		else:
+			# Post-Game 4-Hero Reunion Mastery Balance
+			boss_max_hp = 2400
+			boss_max_shield = 6
+			phase2_max_shield = 8
+			enemy_atk = 112
+			boss_weaknesses = ["sword", "light", "fire", "frost"]
+	else:
+		if party_count == 1:
+			# Solo skirmish scaling (0.55x HP)
+			boss_max_hp = maxi(160, int(round(float(base_hp) * 0.55)))
+			boss_max_shield = maxi(2, base_shield - 1)
+			phase2_max_shield = boss_max_shield
+			enemy_atk = maxi(24, int(round(float(base_atk) * 0.58)))
+		elif party_count == 2:
+			boss_max_hp = maxi(240, int(round(float(base_hp) * 0.72)))
+			boss_max_shield = maxi(3, base_shield - 1)
+			phase2_max_shield = boss_max_shield
+			enemy_atk = maxi(34, int(round(float(base_atk) * 0.72)))
+		else:
+			boss_max_hp = base_hp
+			boss_max_shield = base_shield
+			phase2_max_shield = base_shield
+			enemy_atk = base_atk
+
+	# Guarantee at least one active hero attack type can break shields
+	var has_counter := false
+	var first_attack_type := ""
+	for m in GameState.party:
+		var skills: Array = m.get("skills", [])
+		for sk in skills:
+			if typeof(sk) != TYPE_DICTIONARY:
+				continue
+			if str((sk as Dictionary).get("target", "enemy")) == "party":
+				continue
+			var wt := str((sk as Dictionary).get("type", ""))
+			if first_attack_type.is_empty() and not wt.is_empty():
+				first_attack_type = wt
+			if boss_weaknesses.has(wt):
+				has_counter = true
+				break
+		if has_counter:
+			break
+	if not has_counter and not first_attack_type.is_empty():
+		boss_weaknesses.append(first_attack_type)
+
+	boss_hp = boss_max_hp
+	boss_shield = boss_max_shield
+
+
+func _get_battle_slots(party_count: int) -> Array[Vector3]:
+	if party_count <= 1:
+		return [Vector3(3.1, 0.0, 0.6)]
+	if party_count == 2:
+		return [
+			Vector3(2.5, 0.0, 1.45),
+			Vector3(4.2, 0.0, -0.75),
+		]
+	return [
+		Vector3(2.2, 0.0, 2.3),
+		Vector3(3.45, 0.0, 0.65),
+		Vector3(4.65, 0.0, -1.05),
+		Vector3(5.85, 0.0, -2.55),
+	]
 
 
 func _build_sanctum_stage() -> void:
@@ -157,8 +244,11 @@ func _build_combatants() -> void:
 
 	var enemy_frames := str(enemy_data.get("frames_path", PAINTED_BEAUTY_FRAMES))
 	var enemy_px := 0.0155 if is_boss_fight else 0.0145
+	var enemy_world_h := BOSS_P1_WORLD_HEIGHT if enemy_id == "painted_beauty" else (BOSS_P2_WORLD_HEIGHT if is_boss_fight else 2.55)
 	if ResourceLoader.exists(enemy_frames):
-		boss_actor = HD2DAnimatedActor.create_from_frames(enemy_frames, enemy_px)
+		boss_actor = HD2DAnimatedActor.create_from_frames(enemy_frames, enemy_px, enemy_world_h)
+		if boss_actor.is_8way_capable:
+			boss_actor.set_facing_dir8("e", "idle", true)
 		boss_node.add_child(boss_actor)
 	else:
 		var sp_path := str(enemy_data.get("sprite_path", PAINTED_BEAUTY_SPRITE))
@@ -166,18 +256,17 @@ func _build_combatants() -> void:
 		boss_sprite = sp
 		boss_node.add_child(sp)
 
-	var slots := [
-		Vector3(2.2, 0.0, 2.3),
-		Vector3(3.45, 0.0, 0.65),
-		Vector3(4.65, 0.0, -1.05),
-		Vector3(5.85, 0.0, -2.55),
-	]
+	var slots := _get_battle_slots(GameState.party.size())
+	party_nodes.clear()
+	party_actors.clear()
+	party_base_pos.clear()
 	for i in range(GameState.party.size()):
 		var n := Node3D.new()
 		n.position = slots[i % slots.size()]
 		add_child(n)
 		var frames_path := str(GameState.party[i].get("frames", ""))
-		var actor := HD2DAnimatedActor.create_from_frames(frames_path, 0.0138)
+		var actor := HD2DAnimatedActor.create_from_frames(frames_path, 0.0138, HERO_WORLD_HEIGHT)
+		actor.set_facing_dir8("w", "idle", true)
 		n.add_child(actor)
 		party_nodes.append(n)
 		party_actors.append(actor)
@@ -327,7 +416,7 @@ func _build_battle_hud() -> void:
 
 
 func _adjust_boost(delta_bp: int) -> void:
-	if turn_busy or battle_over:
+	if turn_busy or battle_over or GameState.party.is_empty():
 		return
 	var hero := GameState.party[active_hero_idx]
 	var max_b := mini(3, int(hero["bp"]))
@@ -343,6 +432,8 @@ func _adjust_boost(delta_bp: int) -> void:
 
 
 func _get_active_commands() -> Array[Dictionary]:
+	if GameState.party.is_empty():
+		return []
 	var hero := GameState.party[active_hero_idx]
 	var cmds: Array[Dictionary] = []
 	for sk in hero["skills"]:
@@ -357,6 +448,8 @@ func _get_active_commands() -> Array[Dictionary]:
 
 
 func _begin_hero_turn(idx: int) -> void:
+	if GameState.party.is_empty() or party_nodes.is_empty():
+		return
 	active_hero_idx = clampi(idx, 0, maxi(0, GameState.party.size() - 1))
 	selected_cmd_idx = 0
 	boost_level = 0
@@ -367,7 +460,10 @@ func _begin_hero_turn(idx: int) -> void:
 	for i in range(party_nodes.size()):
 		var dest := party_base_pos[i] + (Vector3(-1.35, 0, 0.15) if i == active_hero_idx else Vector3.ZERO)
 		party_nodes[i].position = dest
-		party_actors[i].play_state("idle")
+		if party_actors[i].is_8way_capable:
+			party_actors[i].set_facing_dir8("w", "idle")
+		else:
+			party_actors[i].play_state("idle")
 	active_aura_mesh.position = party_nodes[active_hero_idx].position + Vector3(0, 0.04, 0)
 	active_aura_mat.set_shader_parameter("boost_level", 0.0)
 	cam_rig.rack_focus_to(party_nodes[active_hero_idx].position + Vector3(0, 1.0, 0), 0.78, -6.5)
@@ -395,10 +491,14 @@ func _get_current_boss_hud_title() -> String:
 		str(enemy_data.get("title_zh", ename)),
 		str(enemy_data.get("title_en", ename))
 	)
+	if is_boss_fight and GameState.story_act == "act4_chen_seeks_daoist_exorcism":
+		etitle = GameState.t("南院老妪 · 胭脂画皮", "South Courtyard · Painted Beauty")
 	return (etitle + "  ★ BREAK!") if boss_broken else etitle
 
 
 func _refresh_hud() -> void:
+	if GameState.party.is_empty():
+		return
 	var ename := _get_current_enemy_display_name()
 	var order_str := "◆ "
 	for i in range(GameState.party.size()):
@@ -425,7 +525,8 @@ func _refresh_hud() -> void:
 	var lv := GameState.get_party_level()
 	for i in range(GameState.party.size()):
 		var m := GameState.party[i]
-		var bp_dots := "●".repeat(int(m["bp"])) + "○".repeat(5 - int(m["bp"]))
+		var bp_val := clampi(int(m["bp"]), 0, 5)
+		var bp_dots := "●".repeat(bp_val) + "○".repeat(5 - bp_val)
 		var arrow := "◆ " if i == active_hero_idx else "   "
 		p_lines += "%s%s Lv.%d  HP %d/%d  SP %d  BP %s" % [
 			arrow, GameState.t(m["name_zh"], m["name_en"]), lv, m["hp"], m["max_hp"], m["sp"], bp_dots
@@ -435,7 +536,10 @@ func _refresh_hud() -> void:
 	_party_lbl.text = p_lines
 
 	_hint_lbl.text = GameState.t("[W/S] 选指令 · [Enter]/点击出手", "[W/S] Select · [Enter]/Click Act")
-	_retreat_btn.text = GameState.t("撤退 [F1]", "Retreat [F1]")
+	if not is_boss_fight and GameState.party.size() == 1:
+		_retreat_btn.text = GameState.t("脱身逃离 [F1]", "Flee [F1]")
+	else:
+		_retreat_btn.text = GameState.t("撤退 [F1]", "Retreat [F1]")
 
 	var hero := GameState.party[active_hero_idx]
 	var cmds := _get_active_commands()
@@ -509,11 +613,11 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true) -> void:
 	if boss_phase2:
 		return
 	boss_phase2 = true
-	boss_max_shield = 8
+	boss_max_shield = phase2_max_shield
 	if not boss_broken:
 		boss_shield = boss_max_shield
 
-	# 1. LIVE in-battle sprite swap: Painted Beauty -> towering Azure-Fanged Yaksha (0.0168 scale)!
+	# 1. LIVE in-battle sprite swap: Painted Beauty -> towering Azure-Fanged Yaksha (3.25m world height)!
 	if boss_actor != null and is_instance_valid(boss_actor):
 		boss_actor.queue_free()
 		boss_actor = null
@@ -522,9 +626,11 @@ func _trigger_yaksha_phase2_transformation(emit_bark: bool = true) -> void:
 		boss_sprite = null
 
 	if ResourceLoader.exists(AZURE_YAKSHA_FRAMES):
-		boss_actor = HD2DAnimatedActor.create_from_frames(AZURE_YAKSHA_FRAMES, 0.0168)
+		boss_actor = HD2DAnimatedActor.create_from_frames(AZURE_YAKSHA_FRAMES, 0.0168, BOSS_P2_WORLD_HEIGHT)
 		boss_actor._base_modulate = Color(0.90, 1.0, 0.95, 1.0)
 		boss_actor.modulate = boss_actor._base_modulate
+		if boss_actor.is_8way_capable:
+			boss_actor.set_facing_dir8("e", "idle", true)
 		boss_node.add_child(boss_actor)
 		boss_actor.play_oneshot_then_idle("cast")
 		boss_actor.flash_hit(Color(0.55, 2.6, 1.9, 1.0), 0.24)
@@ -577,12 +683,15 @@ func _map_vfx_type(raw_type: String) -> String:
 
 
 func trigger_demo_yaksha_break_showcase() -> void:
-	# 1. Transform Boss live into Phase-2 Azure-Fanged Yaksha (eerie ghost-emerald arena + 0.0168 sprite + 36 shards)
+	if GameState.party.is_empty() or party_nodes.is_empty():
+		return
+
+	# 1. Transform Boss live into Phase-2 Azure-Fanged Yaksha (eerie ghost-emerald arena + 3.25m sprite + 36 shards)
 	is_boss_fight = true
 	boss_hp = maxi(420, int(boss_max_hp * 0.44))
 	_trigger_yaksha_phase2_transformation(false)
 
-	# 2. Pick a hero (prefer Iron-Crown Daoist / sword-weakness breaker) for dramatic Lv.3 BP Boost BREAK!
+	# 2. Pick a hero (prefer Iron-Crown Daoist / sword-weakness breaker; works for 1, 2, or 4 heroes!)
 	var chosen_hero := 0
 	var chosen_cmd := 0
 	for i in range(GameState.party.size()):
@@ -590,7 +699,7 @@ func trigger_demo_yaksha_break_showcase() -> void:
 		var skills: Array = h.get("skills", [])
 		for s_idx in range(skills.size()):
 			var sk: Dictionary = skills[s_idx]
-			if str(sk.get("target", "boss")) != "party" and boss_weaknesses.has(str(sk.get("type", ""))):
+			if str(sk.get("target", "enemy")) != "party" and boss_weaknesses.has(str(sk.get("type", ""))):
 				chosen_hero = i
 				chosen_cmd = s_idx
 				if str(h.get("id", "")) == "iron_daoist" or str(sk.get("type", "")) == "sword":
@@ -616,7 +725,7 @@ func trigger_demo_yaksha_break_showcase() -> void:
 
 
 func _execute_selected_command() -> void:
-	if turn_busy or battle_over:
+	if turn_busy or battle_over or GameState.party.is_empty():
 		return
 	var cmds := _get_active_commands()
 	if cmds.is_empty():
@@ -651,7 +760,7 @@ func _execute_selected_command() -> void:
 	var boost_mults := [1.0, 1.85, 2.75, 3.8]
 	var mult: float = boost_mults[clampi(boost_level, 0, 3)]
 
-	if str(sk.get("target", "boss")) == "party":
+	if str(sk.get("target", "enemy")) == "party":
 		party_actors[active_hero_idx].play_oneshot_then_idle("cast")
 		var heal := int(165.0 * mult)
 		for i in range(GameState.party.size()):
@@ -724,7 +833,7 @@ func _execute_selected_command() -> void:
 			var lv_note := ""
 			if bool(rewards.get("leveled_up", false)):
 				lv_note = GameState.t(
-					" · ★ 全队升至 Lv.%d!" % int(rewards["new_level"]),
+					" · ★ 全员升至 Lv.%d!" % int(rewards["new_level"]),
 					" · ★ LEVEL UP Lv.%d!" % int(rewards["new_level"])
 				)
 			_banner_lbl.text = GameState.t(
@@ -740,6 +849,8 @@ func _execute_selected_command() -> void:
 
 
 func _advance_turn() -> void:
+	if GameState.party.is_empty():
+		return
 	if active_hero_idx < GameState.party.size() - 1:
 		_begin_hero_turn(active_hero_idx + 1)
 	else:
@@ -752,8 +863,8 @@ func _advance_turn() -> void:
 			if boss_actor != null:
 				boss_actor.play_oneshot_then_idle("attack")
 			cam_rig.rack_focus_to(boss_node.position + Vector3(0, 2.2, 0), 0.9, 11.0)
-			var base_atk := int(enemy_data.get("atk", 86))
-			var dmg := int(base_atk * (1.35 if boss_phase2 else 1.0))
+			var p2_mult := 1.30 if GameState.party.size() <= 2 else 1.35
+			var dmg := int(float(enemy_atk) * (p2_mult if boss_phase2 else 1.0))
 			var target_i := randi() % GameState.party.size()
 			GameState.party[target_i]["hp"] = maxi(1, int(GameState.party[target_i]["hp"]) - dmg)
 			party_actors[target_i].play_oneshot_then_idle("hurt")

@@ -1,12 +1,29 @@
 extends Node
 ## Painted Skin: Taiyuan Nocturne (画皮·太原诡夜) — Global GameState Autoload
-## Manages party roster, economy, inventory, equipment, quest progression, flags & JSON persistence.
+## Manages 6-act dynamic POV progression, persistent hero roster templates, active party projection,
+## escort NPC state, economy, inventory, equipment, quest progression, flags & JSON v2 persistence.
 ## Strictly obeys HD2D-EXPORT-IO-01 and Web CJK font glyph safety.
+## NOTE: Autoload script — NEVER declare `class_name GameState`.
+
+signal party_changed
+signal story_act_changed(act_id: String)
 
 const _RPGData := preload("res://scripts/core/rpg_data.gd")
 
 const SAVE_PATH := "user://painted_skin_save_0.json"
+const SAVE_VERSION: int = 2
 const EXP_PER_LEVEL: int = 120
+
+const ALL_HERO_IDS: Array[String] = ["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"]
+const VALID_STORY_ACTS: Array[String] = [
+	"act1_morning_encounter",
+	"act2_market_warning_and_peek",
+	"act3_seek_whisk_midnight_terror",
+	"act4_chen_seeks_daoist_exorcism",
+	"act5_beggar_trial",
+	"act6_heart_restoration_epilogue",
+	"postgame_free_roam",
+]
 
 # Settings & Display
 var locale: String = "zh"
@@ -21,10 +38,17 @@ var return_scene_after_battle: String = "market"
 var boss_defeated: bool = false
 var player_town_pos: Vector3 = Vector3(0.8, 0.2, 2.3)
 
+# Dynamic 6-Act Story & POV State
+var story_act: String = "act1_morning_encounter"
+var pov_character_id: String = "wang_sheng"
+var active_party_ids: Array[String] = ["wang_sheng"]
+var escort_npc_id: String = "" # Becomes "painted_beauty" during Act 1 escort, cleared once hidden in study
+var postgame_unlocked: bool = false
+
 # Economy, Progression & Story State
 var gold: int = 180 # 文钱
 var party_exp: int = 0
-var quest_step: String = "investigate_market"
+var quest_step: String = "act1_meet_beauty"
 var road_chest_opened: bool = false
 var defeated_road_enemies: Array[String] = []
 var story_flags: Dictionary = {}
@@ -32,12 +56,14 @@ var key_items: Array[String] = []
 var inventory: Dictionary = {"anshen_soup": 2, "qingxin_tea": 1}
 var owned_equipment: Array[String] = []
 
-# Active 4-Hero Party
+# Persistent 4-Hero Roster Templates & Synchronized Active Party
+var roster_templates: Dictionary = {}
 var party: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	reset_party()
+	_init_roster_templates()
+	set_active_party(["wang_sheng"], true)
 
 
 func t(zh: String, en: String) -> String:
@@ -61,6 +87,14 @@ func add_key_item(item_id: String) -> void:
 		key_items.append(item_id)
 
 
+func remove_key_item(item_id: String) -> void:
+	if item_id.is_empty():
+		return
+	var idx := key_items.find(item_id)
+	if idx >= 0:
+		key_items.remove_at(idx)
+
+
 func has_key_item(item_id: String) -> bool:
 	return key_items.has(item_id)
 
@@ -69,9 +103,13 @@ func get_party_level() -> int:
 	return 1 + int(floor(float(maxi(0, party_exp)) / float(EXP_PER_LEVEL)))
 
 
-func reset_party() -> void:
-	party = [
-		{
+func get_active_party() -> Array[Dictionary]:
+	return party
+
+
+func _build_default_roster_templates() -> Dictionary:
+	return {
+		"wang_sheng": {
 			"id": "wang_sheng",
 			"name_zh": "王生",
 			"name_en": "Wang Sheng",
@@ -84,6 +122,7 @@ func reset_party() -> void:
 			"sp": 88,
 			"max_sp": 88,
 			"atk": 62,
+			"def": 24,
 			"bp": 1,
 			"skills": [
 				{
@@ -108,7 +147,7 @@ func reset_party() -> void:
 				},
 			],
 		},
-		{
+		"lady_chen": {
 			"id": "lady_chen",
 			"name_zh": "陈氏",
 			"name_en": "Lady Chen",
@@ -121,6 +160,7 @@ func reset_party() -> void:
 			"sp": 106,
 			"max_sp": 106,
 			"atk": 58,
+			"def": 26,
 			"bp": 1,
 			"skills": [
 				{
@@ -145,7 +185,7 @@ func reset_party() -> void:
 				},
 			],
 		},
-		{
+		"iron_daoist": {
 			"id": "iron_daoist",
 			"name_zh": "铁冠道人",
 			"name_en": "Iron-Crown Daoist",
@@ -158,6 +198,7 @@ func reset_party() -> void:
 			"sp": 68,
 			"max_sp": 68,
 			"atk": 72,
+			"def": 32,
 			"bp": 1,
 			"skills": [
 				{
@@ -182,7 +223,7 @@ func reset_party() -> void:
 				},
 			],
 		},
-		{
+		"mad_beggar": {
 			"id": "mad_beggar",
 			"name_zh": "市井奇丐",
 			"name_en": "Mad Beggar",
@@ -195,6 +236,7 @@ func reset_party() -> void:
 			"sp": 82,
 			"max_sp": 82,
 			"atk": 68,
+			"def": 30,
 			"bp": 1,
 			"skills": [
 				{
@@ -219,7 +261,96 @@ func reset_party() -> void:
 				},
 			],
 		},
-	]
+	}
+
+
+func _init_roster_templates() -> void:
+	roster_templates = _build_default_roster_templates()
+
+
+func _sync_party_back_to_templates() -> void:
+	for member in party:
+		var hid := str(member.get("id", ""))
+		if not hid.is_empty():
+			roster_templates[hid] = member
+
+
+func set_active_party(ids: Array[String], heal_full: bool = false) -> void:
+	if roster_templates.is_empty():
+		_init_roster_templates()
+	_sync_party_back_to_templates()
+
+	var clean_ids: Array[String] = []
+	for raw_id in ids:
+		var hid := str(raw_id)
+		if roster_templates.has(hid) and not clean_ids.has(hid):
+			clean_ids.append(hid)
+	if clean_ids.is_empty():
+		clean_ids = ["wang_sheng"]
+
+	active_party_ids = clean_ids
+	party.clear()
+	for hid in active_party_ids:
+		var member: Dictionary = roster_templates[hid]
+		if heal_full:
+			member["hp"] = int(member.get("max_hp", 1))
+			member["sp"] = int(member.get("max_sp", 1))
+			member["bp"] = 1
+		else:
+			member["hp"] = clampi(int(member.get("hp", 1)), 1, maxi(1, int(member.get("max_hp", 1))))
+			member["sp"] = clampi(int(member.get("sp", 0)), 0, maxi(1, int(member.get("max_sp", 1))))
+		party.append(member)
+
+	if not active_party_ids.has(pov_character_id):
+		pov_character_id = active_party_ids[0]
+	party_changed.emit()
+
+
+func set_story_act(act_id: String) -> void:
+	var normalized := act_id if act_id in VALID_STORY_ACTS else "act1_morning_encounter"
+	story_act = normalized
+	escort_npc_id = ""
+
+	match normalized:
+		"act1_morning_encounter":
+			pov_character_id = "wang_sheng"
+			quest_step = "act1_meet_beauty"
+			set_active_party(["wang_sheng"], false)
+		"act2_market_warning_and_peek":
+			pov_character_id = "wang_sheng"
+			quest_step = "act2_market_daoist"
+			set_active_party(["wang_sheng"], false)
+		"act3_seek_whisk_midnight_terror":
+			pov_character_id = "wang_sheng"
+			quest_step = "act3_seek_whisk"
+			set_active_party(["wang_sheng"], false)
+		"act4_chen_seeks_daoist_exorcism":
+			pov_character_id = "lady_chen"
+			quest_step = "act4_seek_daoist"
+			set_active_party(["lady_chen"], true)
+		"act5_beggar_trial":
+			pov_character_id = "lady_chen"
+			quest_step = "act5_seek_beggar"
+			set_active_party(["lady_chen"], true)
+		"act6_heart_restoration_epilogue":
+			pov_character_id = "lady_chen"
+			quest_step = "act6_restore_heart"
+			set_active_party(["lady_chen"], false)
+		"postgame_free_roam":
+			pov_character_id = "wang_sheng"
+			postgame_unlocked = true
+			quest_step = "postgame_roam"
+			set_active_party(["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"], true)
+
+	story_act_changed.emit(story_act)
+
+
+func reset_party() -> void:
+	_init_roster_templates()
+	var ids: Array[String] = active_party_ids.duplicate()
+	if ids.is_empty():
+		ids = ["wang_sheng"]
+	set_active_party(ids, true)
 
 
 func reset_for_new_game() -> void:
@@ -230,14 +361,17 @@ func reset_for_new_game() -> void:
 	player_town_pos = Vector3(0.8, 0.2, 2.3)
 	gold = 180
 	party_exp = 0
-	quest_step = "investigate_market"
 	road_chest_opened = false
 	defeated_road_enemies.clear()
 	story_flags.clear()
 	key_items.clear()
 	inventory = {"anshen_soup": 2, "qingxin_tea": 1}
 	owned_equipment.clear()
-	reset_party()
+	escort_npc_id = ""
+	postgame_unlocked = false
+	_init_roster_templates()
+	set_story_act("act1_morning_encounter")
+	set_active_party(["wang_sheng"], true)
 
 
 func rest_at_inn(cost: int = _RPGData.REST_COST) -> bool:
@@ -245,6 +379,11 @@ func rest_at_inn(cost: int = _RPGData.REST_COST) -> bool:
 	if gold < fee:
 		return false
 	gold -= fee
+	for hid in roster_templates.keys():
+		var member: Dictionary = roster_templates[hid]
+		member["hp"] = int(member.get("max_hp", 1))
+		member["sp"] = int(member.get("max_sp", 1))
+		member["bp"] = 1
 	for member in party:
 		member["hp"] = int(member.get("max_hp", 1))
 		member["sp"] = int(member.get("max_sp", 1))
@@ -269,14 +408,34 @@ func buy_item(item_id: String, cost: int = -1) -> bool:
 		inventory[item_id] = int(inventory.get(item_id, 0)) + 1
 		var target_hero := str(item.get("target_hero", ""))
 		var atk_bonus := int(item.get("amount", 0))
-		for member in party:
-			if str(member.get("id", "")) == target_hero:
-				member["atk"] = int(member.get("atk", 0)) + atk_bonus
-				break
+		if roster_templates.has(target_hero):
+			var tmpl: Dictionary = roster_templates[target_hero]
+			tmpl["atk"] = int(tmpl.get("atk", 0)) + atk_bonus
+		else:
+			for member in party:
+				if str(member.get("id", "")) == target_hero:
+					member["atk"] = int(member.get("atk", 0)) + atk_bonus
+					break
 		return true
 
 	gold -= price
 	inventory[item_id] = int(inventory.get(item_id, 0)) + 1
+	return true
+
+
+func grant_equipment_free(item_id: String) -> bool:
+	if owned_equipment.has(item_id):
+		return false
+	var item := _RPGData.get_shop_item(item_id)
+	if item.is_empty() or str(item.get("type", "")) != "equipment":
+		return false
+	owned_equipment.append(item_id)
+	inventory[item_id] = int(inventory.get(item_id, 0)) + 1
+	var target_hero := str(item.get("target_hero", ""))
+	var atk_bonus := int(item.get("amount", 0))
+	if roster_templates.has(target_hero):
+		var tmpl: Dictionary = roster_templates[target_hero]
+		tmpl["atk"] = int(tmpl.get("atk", 0)) + atk_bonus
 	return true
 
 
@@ -314,12 +473,13 @@ func use_consumable(item_id: String, hero_idx: int = 0) -> Dictionary:
 			var max_hp := int(member.get("max_hp", 1))
 			var cur_hp := int(member.get("hp", 0))
 			member["hp"] = mini(max_hp, cur_hp + amount)
+		_sync_party_back_to_templates()
 		return {
 			"ok": true,
 			"healed": amount,
 			"msg": t(
-				"全队饮下安神定魂汤，各回复 %d HP！" % amount,
-				"Party drank Soul-Calming Soup (+%d HP each)!" % amount
+				"饮下安神定魂汤，气血回复 %d HP！" % amount,
+				"Drank Soul-Calming Soup (+%d HP)!" % amount
 			),
 		}
 
@@ -341,6 +501,7 @@ func use_consumable(item_id: String, hero_idx: int = 0) -> Dictionary:
 			}
 		inventory[item_id] = qty - 1
 		hero["sp"] = mini(max_sp, cur_sp + amount)
+		_sync_party_back_to_templates()
 		return {
 			"ok": true,
 			"healed": amount,
@@ -367,13 +528,17 @@ func award_battle_victory(enemy_id: String) -> Dictionary:
 
 	var new_level := get_party_level()
 	var levels_gained := maxi(0, new_level - old_level)
+	_sync_party_back_to_templates()
+
 	if levels_gained > 0:
-		for member in party:
-			member["max_hp"] = int(member.get("max_hp", 600)) + 45 * levels_gained
-			member["max_sp"] = int(member.get("max_sp", 60)) + 8 * levels_gained
-			member["atk"] = int(member.get("atk", 50)) + 6 * levels_gained
-			member["hp"] = int(member["max_hp"])
-			member["sp"] = int(member["max_sp"])
+		for hid in roster_templates.keys():
+			var tmpl: Dictionary = roster_templates[hid]
+			tmpl["max_hp"] = int(tmpl.get("max_hp", 600)) + 45 * levels_gained
+			tmpl["max_sp"] = int(tmpl.get("max_sp", 60)) + 8 * levels_gained
+			tmpl["atk"] = int(tmpl.get("atk", 50)) + 6 * levels_gained
+			tmpl["def"] = int(tmpl.get("def", 24)) + 3 * levels_gained
+			tmpl["hp"] = int(tmpl["max_hp"])
+			tmpl["sp"] = int(tmpl["max_sp"])
 	else:
 		for member in party:
 			if int(member.get("hp", 0)) <= 0:
@@ -383,15 +548,10 @@ func award_battle_victory(enemy_id: String) -> Dictionary:
 	if enemy_id == "grave_specter":
 		if not defeated_road_enemies.has(enemy_id):
 			defeated_road_enemies.append(enemy_id)
-		add_key_item("whisk_talisman")
 		set_flag("specter_defeated", true)
-		granted_key_item = "whisk_talisman"
-		if not boss_defeated:
-			quest_step = "exorcise_painted_skin"
-	elif enemy_id == "painted_beauty":
+	elif enemy_id == "painted_beauty" or enemy_id == "azure_yaksha":
 		boss_defeated = true
 		set_flag("boss_defeated", true)
-		quest_step = "exorcise_painted_skin"
 	elif not foe.is_empty() and not bool(foe.get("is_boss", false)):
 		if not defeated_road_enemies.has(enemy_id):
 			defeated_road_enemies.append(enemy_id)
@@ -414,8 +574,16 @@ func has_save_file() -> bool:
 
 
 func save_game() -> bool:
+	_sync_party_back_to_templates()
+	var serialized_templates: Dictionary = {}
+	for hid in roster_templates.keys():
+		serialized_templates[hid] = (roster_templates[hid] as Dictionary).duplicate(true)
+	var serialized_party: Array = []
+	for m in party:
+		serialized_party.append(m.duplicate(true))
+
 	var payload := {
-		"version": 1,
+		"version": SAVE_VERSION,
 		"locale": locale,
 		"master_volume_db": master_volume_db,
 		"muted": muted,
@@ -425,6 +593,11 @@ func save_game() -> bool:
 		"return_scene_after_battle": return_scene_after_battle,
 		"boss_defeated": boss_defeated,
 		"player_town_pos": [player_town_pos.x, player_town_pos.y, player_town_pos.z],
+		"story_act": story_act,
+		"pov_character_id": pov_character_id,
+		"active_party_ids": active_party_ids,
+		"escort_npc_id": escort_npc_id,
+		"postgame_unlocked": postgame_unlocked,
 		"gold": gold,
 		"party_exp": party_exp,
 		"quest_step": quest_step,
@@ -434,7 +607,8 @@ func save_game() -> bool:
 		"key_items": key_items,
 		"inventory": inventory,
 		"owned_equipment": owned_equipment,
-		"party": party,
+		"roster_templates": serialized_templates,
+		"party": serialized_party,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -456,6 +630,7 @@ func load_game() -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	var data: Dictionary = parsed
+	var save_ver := int(data.get("version", 1))
 
 	locale = str(data.get("locale", "zh"))
 	master_volume_db = float(data.get("master_volume_db", -4.0))
@@ -475,7 +650,7 @@ func load_game() -> bool:
 
 	gold = int(data.get("gold", 180))
 	party_exp = int(data.get("party_exp", 0))
-	quest_step = str(data.get("quest_step", "investigate_market"))
+	quest_step = str(data.get("quest_step", "act1_meet_beauty"))
 	road_chest_opened = bool(data.get("road_chest_opened", false))
 
 	defeated_road_enemies.clear()
@@ -502,13 +677,60 @@ func load_game() -> bool:
 		for eq in (raw_eq as Array):
 			owned_equipment.append(str(eq))
 
-	party.clear()
-	var raw_party: Variant = data.get("party", [])
-	if typeof(raw_party) == TYPE_ARRAY and not (raw_party as Array).is_empty():
-		for m in (raw_party as Array):
-			if typeof(m) == TYPE_DICTIONARY:
-				party.append((m as Dictionary).duplicate(true))
-	if party.is_empty():
-		reset_party()
+	# Restore persistent roster templates (merging over defaults for safety across versions)
+	_init_roster_templates()
+	var raw_templates: Variant = data.get("roster_templates", {})
+	if save_ver >= 2 and typeof(raw_templates) == TYPE_DICTIONARY and not (raw_templates as Dictionary).is_empty():
+		var td := raw_templates as Dictionary
+		for hid in td.keys():
+			if typeof(td[hid]) == TYPE_DICTIONARY and roster_templates.has(hid):
+				var merged: Dictionary = (roster_templates[hid] as Dictionary).duplicate(true)
+				var saved_h := td[hid] as Dictionary
+				for k in saved_h.keys():
+					merged[k] = saved_h[k]
+				roster_templates[hid] = merged
+	else:
+		# Backwards-compatible v1 fallback: merge legacy party array into roster_templates
+		var raw_party: Variant = data.get("party", [])
+		if typeof(raw_party) == TYPE_ARRAY:
+			for m in (raw_party as Array):
+				if typeof(m) == TYPE_DICTIONARY:
+					var md := m as Dictionary
+					var hid := str(md.get("id", ""))
+					if roster_templates.has(hid):
+						var merged: Dictionary = (roster_templates[hid] as Dictionary).duplicate(true)
+						for k in md.keys():
+							merged[k] = md[k]
+						roster_templates[hid] = merged
+
+	if save_ver >= 2:
+		var loaded_act := str(data.get("story_act", "act1_morning_encounter"))
+		story_act = loaded_act if loaded_act in VALID_STORY_ACTS else "act1_morning_encounter"
+		pov_character_id = str(data.get("pov_character_id", "wang_sheng"))
+		escort_npc_id = str(data.get("escort_npc_id", ""))
+		postgame_unlocked = bool(data.get("postgame_unlocked", story_act == "postgame_free_roam"))
+
+		var loaded_ids: Array[String] = []
+		var raw_ids: Variant = data.get("active_party_ids", [])
+		if typeof(raw_ids) == TYPE_ARRAY:
+			for rid in (raw_ids as Array):
+				loaded_ids.append(str(rid))
+		if loaded_ids.is_empty():
+			loaded_ids = ["wang_sheng"]
+		set_active_party(loaded_ids, false)
+	else:
+		# v1 migration
+		escort_npc_id = ""
+		if boss_defeated:
+			postgame_unlocked = true
+			story_act = "postgame_free_roam"
+			pov_character_id = "wang_sheng"
+			quest_step = "postgame_roam"
+			set_active_party(["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"], false)
+		else:
+			postgame_unlocked = false
+			story_act = "act2_market_warning_and_peek"
+			pov_character_id = "wang_sheng"
+			set_active_party(["wang_sheng"], false)
 
 	return true

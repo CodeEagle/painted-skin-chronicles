@@ -1,9 +1,11 @@
 extends Node
-## Main Scene & Complete 6-Act Story Orchestrator for *Painted Skin: Taiyuan Nocturne* (《画皮·太原诡夜》)
-## Title Diorama -> Opening Prologue (太原暮市遇丽人) -> Taiyuan Market (济世堂药铺 / 书斋窗纸窥鬼 window_peek_climax)
-## <-> Desolate Temple Road (明雷纸人灯魅 & 荒坟鬼卒 / 镇邪火盆夜话 / 降魔拂尘印)
-## <-> Painted Skin Dual-Form Boss Battle (胭脂画皮 -> LIVE 青面獠牙夜叉 Phase 2)
-## -> Ending Epilogue (奇丐还心 + 蒲松龄《异史氏曰》) & Playable End Credits!
+## Main Scene & Complete 6-Act Dual-POV Story Orchestrator for *Painted Skin: Taiyuan Nocturne* (《画皮·太原诡夜》)
+## Act 1 (Solo Wang Sheng + Escort Beauty) -> Act 2 (Solo Wang Sheng Daoist Warning & Lattice Peek)
+## -> Act 3 (Solo Wang Sheng Desolate Road Whisk & Midnight Heart-Rip)
+## -> Act 4 (POV Switch to Solo Lady Chen -> 2-Hero Iron-Crown Daoist + Lady Chen South Courtyard Dual-Form Boss)
+## -> Act 5 (Solo Lady Chen Rainy Market Mad Beggar's Trial)
+## -> Act 6 (Solo Lady Chen Heart Restoration, Dawn Revival & Pu Songling's 《异史氏曰》)
+## -> Post-Game Free Roam (4-Hero Reunion)!
 
 var _active_scene: Node = null
 var _pause_menu: SteamPauseMenu = null
@@ -48,6 +50,25 @@ func _clear_scene() -> void:
 		_party_drawer.close_drawer()
 
 
+func _refresh_active_world() -> void:
+	if _party_drawer != null:
+		_party_drawer.refresh()
+	if not is_instance_valid(_active_scene):
+		return
+	if _active_scene.has_method("apply_act_atmosphere"):
+		_active_scene.call("apply_act_atmosphere", GameState.story_act)
+	if _active_scene.has_method("rebuild_active_party"):
+		_active_scene.call("rebuild_active_party", true)
+	elif _active_scene.has_method("_rebuild_active_party"):
+		_active_scene.call("_rebuild_active_party")
+	if _active_scene.has_method("refresh_act_staging"):
+		_active_scene.call("refresh_act_staging")
+	elif _active_scene.has_method("refresh_story_state"):
+		_active_scene.call("refresh_story_state")
+	if _active_scene.has_method("refresh_ui"):
+		_active_scene.call("refresh_ui")
+
+
 func _on_locale_changed() -> void:
 	if _party_drawer != null:
 		_party_drawer._refresh_ui_texts()
@@ -72,7 +93,10 @@ func _load_title() -> void:
 	)
 	title.continue_game.connect(func():
 		GameState.load_game()
-		_load_market(false)
+		if GameState.current_scene_id == "road":
+			_load_road(false)
+		else:
+			_load_market(false)
 	)
 	title.locale_toggled.connect(_on_locale_changed)
 	add_child(title)
@@ -86,22 +110,67 @@ func _load_market(play_prologue_if_unseen: bool = false) -> void:
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(true)
 		_party_drawer.refresh()
+
 	var market := TaiyuanMarketScene.new()
-	market.enter_boss_battle.connect(func(): _load_battle("painted_beauty", "market"))
+	if market.has_signal("enter_boss_battle"):
+		market.connect("enter_boss_battle", func(): _load_battle("painted_beauty", "market"))
 	if market.has_signal("enter_desolate_road"):
 		market.connect("enter_desolate_road", func(): _load_road(false))
 	elif market.has_signal("enter_temple_road"):
 		market.connect("enter_temple_road", func(): _load_road(false))
+
+	if market.has_signal("beauty_encounter_triggered"):
+		market.connect("beauty_encounter_triggered", func():
+			if _is_capture_mode:
+				return
+			if not GameState.has_flag("act1_met_beauty"):
+				GameState.set_flag("act1_met_beauty", true)
+				_start_cutscene("act1_meet_beauty")
+			elif not GameState.has_flag("act1_study_hidden"):
+				GameState.set_flag("act1_study_hidden", true)
+				_start_cutscene("act1_study_and_wife_warning")
+		)
+	if market.has_signal("study_shelter_triggered"):
+		market.connect("study_shelter_triggered", func():
+			if not _is_capture_mode and not GameState.has_flag("act1_study_hidden"):
+				GameState.set_flag("act1_study_hidden", true)
+				_start_cutscene("act1_study_and_wife_warning")
+		)
+	if market.has_signal("daoist_warning_triggered"):
+		market.connect("daoist_warning_triggered", func():
+			if not _is_capture_mode:
+				GameState.set_flag("daoist_warned_wang", true)
+				_start_cutscene("act2_daoist_warning")
+		)
 	if market.has_signal("window_peek_triggered"):
 		market.connect("window_peek_triggered", func():
 			if not _is_capture_mode:
 				GameState.set_flag("window_peek_seen", true)
 				_start_cutscene("window_peek_climax")
 		)
+	if market.has_signal("midnight_terror_triggered"):
+		market.connect("midnight_terror_triggered", func():
+			if not _is_capture_mode:
+				GameState.set_flag("whisk_hung", true)
+				_start_cutscene("act3_midnight_heart_ripped")
+		)
+	if market.has_signal("beggar_trial_triggered"):
+		market.connect("beggar_trial_triggered", func():
+			if not _is_capture_mode:
+				GameState.set_flag("beggar_found", true)
+				_start_cutscene("act5_beggar_trial_intro")
+		)
+	if market.has_signal("heart_restoration_triggered"):
+		market.connect("heart_restoration_triggered", func():
+			if not _is_capture_mode:
+				GameState.set_flag("heart_coughed_in", true)
+				_start_cutscene("ending_epilogue")
+		)
+
 	add_child(market)
 	_active_scene = market
 
-	if not _is_capture_mode and play_prologue_if_unseen and not GameState.has_flag("prologue_seen"):
+	if not _is_capture_mode and play_prologue_if_unseen and GameState.story_act == "act1_morning_encounter" and not GameState.has_flag("prologue_seen"):
 		GameState.set_flag("prologue_seen", true)
 		_start_cutscene("opening_prologue")
 
@@ -113,18 +182,36 @@ func _load_road(post_specter_victory: bool = false) -> void:
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(true)
 		_party_drawer.refresh()
+
 	var road := DesolateTempleRoadScene.new()
 	if road.has_signal("return_to_market"):
 		road.connect("return_to_market", func(): _load_market(false))
 	elif road.has_signal("return_to_town"):
 		road.connect("return_to_town", func(): _load_market(false))
-	road.enter_boss_sanctum.connect(func(): _load_battle("painted_beauty", "road"))
-	road.encounter_triggered.connect(func(eid: String): _load_battle(eid, "road"))
+	if road.has_signal("enter_boss_sanctum"):
+		road.connect("enter_boss_sanctum", func(): _load_battle("painted_beauty", "road"))
+	elif road.has_signal("enter_boss_courtyard"):
+		road.connect("enter_boss_courtyard", func(): _load_battle("painted_beauty", "road"))
+	if road.has_signal("encounter_triggered"):
+		road.connect("encounter_triggered", func(eid: String): _load_battle(eid, "road"))
 	if road.has_signal("brazier_banter_requested"):
 		road.connect("brazier_banter_requested", func():
 			if not _is_capture_mode:
 				_start_cutscene("brazier_banter")
 		)
+	if road.has_signal("daoist_whisk_requested"):
+		road.connect("daoist_whisk_requested", func():
+			if not _is_capture_mode:
+				GameState.set_flag("road_daoist_met", true)
+				_start_cutscene("act3_kneel_for_whisk")
+		)
+	if road.has_signal("daoist_rally_requested"):
+		road.connect("daoist_rally_requested", func():
+			if not _is_capture_mode:
+				GameState.set_flag("south_courtyard_found", true)
+				_start_cutscene("act4_chen_seeks_daoist")
+		)
+
 	add_child(road)
 	var defeated_arr: Variant = GameState.get("defeated_road_enemies")
 	if typeof(defeated_arr) == TYPE_ARRAY and road.has_method("mark_enemy_defeated"):
@@ -145,9 +232,15 @@ func _load_battle(enemy_id: String = "painted_beauty", return_to: String = "mark
 	AdaptiveBGM.set_mood("battle")
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(false)
+
 	var battle := PaintedSkinBattleScene.new()
 	battle.battle_finished.connect(_on_battle_finished)
-	battle.return_to_market.connect(func(): _load_market(false))
+	battle.return_to_market.connect(func():
+		if GameState.return_scene_after_battle == "road":
+			_load_road(false)
+		else:
+			_load_market(false)
+	)
 	battle.phase2_transform_requested.connect(func():
 		if not _is_capture_mode and not GameState.has_flag("boss_p2_bark_seen"):
 			GameState.set_flag("boss_p2_bark_seen", true)
@@ -156,16 +249,19 @@ func _load_battle(enemy_id: String = "painted_beauty", return_to: String = "mark
 	add_child(battle)
 	_active_scene = battle
 
-	if not _is_capture_mode and enemy_id == "painted_beauty" and not GameState.has_flag("boss_intro_seen"):
+	if not _is_capture_mode and (enemy_id == "painted_beauty" or enemy_id == "azure_yaksha") and not GameState.has_flag("boss_intro_seen"):
 		GameState.set_flag("boss_intro_seen", true)
 		_start_cutscene("boss_confrontation")
 
 
 func _on_battle_finished(victory: bool, enemy_id: String) -> void:
 	if victory and (enemy_id == "painted_beauty" or enemy_id == "azure_yaksha"):
+		if not GameState.postgame_unlocked and GameState.story_act == "act4_chen_seeks_daoist_exorcism":
+			_load_market(false)
+			if not _is_capture_mode:
+				_start_cutscene("act4_exorcism_gourd_scroll")
+			return
 		_load_market(false)
-		if not _is_capture_mode:
-			_start_cutscene("ending_epilogue")
 		return
 	if GameState.return_scene_after_battle == "road":
 		_load_road(victory and enemy_id == "grave_specter")
@@ -182,12 +278,81 @@ func _start_cutscene(scene_key: String) -> void:
 
 
 func _on_cutscene_finished(scene_key: String) -> void:
-	if scene_key == "ending_epilogue":
-		_cutscene_ui.show_epilogue_credits()
-		return
+	match scene_key:
+		"act1_meet_beauty":
+			GameState.escort_npc_id = "painted_beauty"
+			GameState.quest_step = "act1_escort_study"
+			GameState.save_game()
+			_refresh_active_world()
+		"act1_study_and_wife_warning":
+			GameState.set_flag("act1_study_hidden", true)
+			GameState.set_flag("act1_chen_warned", true)
+			GameState.set_story_act("act2_market_warning_and_peek")
+			GameState.save_game()
+			_refresh_active_world()
+		"act2_daoist_warning":
+			GameState.set_flag("daoist_warned_wang", true)
+			GameState.quest_step = "act2_peek_window"
+			GameState.save_game()
+			_refresh_active_world()
+		"window_peek_climax":
+			GameState.set_flag("window_peek_seen", true)
+			GameState.set_story_act("act3_seek_whisk_midnight_terror")
+			GameState.save_game()
+			_refresh_active_world()
+		"act3_kneel_for_whisk":
+			GameState.add_key_item("whisk_talisman")
+			GameState.set_flag("road_daoist_met", true)
+			GameState.quest_step = "act3_hang_whisk"
+			GameState.save_game()
+			_refresh_active_world()
+		"act3_midnight_heart_ripped":
+			GameState.remove_key_item("whisk_talisman")
+			GameState.set_flag("wang_heart_taken", true)
+			GameState.set_flag("pov_switched_chen", true)
+			GameState.set_story_act("act4_chen_seeks_daoist_exorcism")
+			GameState.save_game()
+			_load_market(false)
+			return
+		"act4_chen_seeks_daoist":
+			GameState.set_flag("south_courtyard_found", true)
+			GameState.quest_step = "act4_south_exorcism"
+			GameState.grant_equipment_free("bronze_exorcism_mirror")
+			GameState.set_active_party(["iron_daoist", "lady_chen"], true)
+			GameState.save_game()
+			_load_battle("painted_beauty", "road")
+			return
+		"act4_exorcism_gourd_scroll":
+			GameState.add_key_item("painted_skin_scroll")
+			GameState.add_key_item("demon_gourd")
+			GameState.set_story_act("act5_beggar_trial")
+			GameState.save_game()
+			_load_market(false)
+			return
+		"act5_beggar_trial_intro":
+			GameState.set_flag("beggar_struck_chen", true)
+			_start_cutscene("act5_beggar_swallow_and_vanish")
+			return
+		"act5_beggar_swallow_and_vanish":
+			GameState.set_flag("swallowed_phlegm_pill", true)
+			GameState.set_flag("beggar_vanished_temple", true)
+			GameState.set_story_act("act6_heart_restoration_epilogue")
+			GameState.save_game()
+			_refresh_active_world()
+		"ending_epilogue":
+			GameState.set_flag("epilogue_seen", true)
+			GameState.set_flag("wang_revived_dawn", true)
+			GameState.set_story_act("postgame_free_roam")
+			GameState.save_game()
+			if _party_drawer != null:
+				_party_drawer.refresh()
+			_cutscene_ui.show_epilogue_credits()
+			return
+
 	var in_overworld := GameState.current_scene_id in ["market", "road"]
 	if _party_drawer != null:
 		_party_drawer.set_hud_button_visible(in_overworld)
+		_party_drawer.refresh()
 	if is_instance_valid(_active_scene) and _active_scene.has_method("set_exploration_hud_visible"):
 		_active_scene.call("set_exploration_hud_visible", true)
 
@@ -202,7 +367,7 @@ func _save_shot(filename: String) -> void:
 
 
 func _run_capture_demo() -> void:
-	var tag := "r1"
+	var tag := "r3"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--tag="):
 			tag = arg.substr(6)
@@ -217,37 +382,82 @@ func _run_capture_demo() -> void:
 		await get_tree().process_frame
 	_save_shot("godot_%s_title_screen.png" % tag)
 
-	# 2. Capture Taiyuan Dusk Market (Apothecary, Watchman, Vermilion Lanterns & Rain)
+	# 2. Capture Act 1 Dawn Mist — SOLO Wang Sheng + Painted Beauty Encounter (ZERO 4-hero conga!)
+	GameState.reset_for_new_game()
+	GameState.set_story_act("act1_morning_encounter")
 	_load_market(false)
 	for _i in range(6):
 		await get_tree().process_frame
-	if _active_scene is TaiyuanMarketScene and _active_scene.has_method("setup_capture_pose"):
-		(_active_scene as TaiyuanMarketScene).setup_capture_pose()
+	if _active_scene is TaiyuanMarketScene:
+		if _active_scene.has_method("setup_act1_solo_capture_pose"):
+			_active_scene.call("setup_act1_solo_capture_pose")
+		elif _active_scene.has_method("setup_act1_capture_pose"):
+			_active_scene.call("setup_act1_capture_pose")
+		elif _active_scene.has_method("setup_capture_pose"):
+			_active_scene.call("setup_capture_pose")
 	for _i in range(18):
 		await get_tree().process_frame
-	_save_shot("godot_%s_taiyuan_market.png" % tag)
+	_save_shot("godot_%s_act1_solo_wang_sheng.png" % tag)
 
-	# 3. Capture Iconic Window-Peek 2.35:1 Cinema Cutscene (Wang Sheng beside glowing study window, ZERO HUD bleed!)
+	# 3. Capture Act 2 Iconic Window-Peek 2.35:1 Cinema Cutscene — SOLO Wang Sheng beside roof-dissolved glowing study!
+	GameState.set_story_act("act2_market_warning_and_peek")
+	_load_market(false)
+	for _i in range(6):
+		await get_tree().process_frame
 	if _active_scene is TaiyuanMarketScene and _active_scene.has_method("setup_window_peek_pose"):
-		(_active_scene as TaiyuanMarketScene).setup_window_peek_pose()
+		_active_scene.call("setup_window_peek_pose")
 	_start_cutscene("window_peek_climax")
 	for _i in range(42):
 		await get_tree().process_frame
 	_save_shot("godot_%s_window_peek_cutscene.png" % tag)
 	_cutscene_ui.skip_cutscene()
 
-	# 4. Capture Desolate Temple Road (Exorcist Brazier + Animated Paper-Doll Wisp & Grave Specter)
+	# 4. Capture Act 4A POV Switch — SOLO Lady Chen POV in Rainy Taiyuan!
+	GameState.set_story_act("act4_chen_seeks_daoist_exorcism")
+	_load_market(false)
+	for _i in range(6):
+		await get_tree().process_frame
+	if _active_scene is TaiyuanMarketScene:
+		if _active_scene.has_method("setup_act4_chen_pov_capture_pose"):
+			_active_scene.call("setup_act4_chen_pov_capture_pose")
+		elif _active_scene.has_method("setup_act4_chen_capture_pose"):
+			_active_scene.call("setup_act4_chen_capture_pose")
+		elif _active_scene.has_method("setup_capture_pose"):
+			_active_scene.call("setup_capture_pose")
+	for _i in range(18):
+		await get_tree().process_frame
+	_save_shot("godot_%s_act4_solo_lady_chen_pov.png" % tag)
+
+	# 4b. Capture GPU Behind-Wall Silhouette Outline Proof (Lady Chen behind stone bridge parapet & wall!)
+	if _active_scene is TaiyuanMarketScene:
+		var heroes_arr: Variant = _active_scene.get("_heroes")
+		if typeof(heroes_arr) == TYPE_ARRAY and not (heroes_arr as Array).is_empty():
+			var h0: Dictionary = (heroes_arr as Array)[0]
+			var holder: Node3D = h0["holder"]
+			var actor: HD2DAnimatedActor = h0["actor"]
+			holder.position = Vector3(-3.2, 0.0, 0.35)
+			actor.set_facing_dir8("nw", "walk", true)
+			if _active_scene.has_method("_update_roof_dissolve"):
+				_active_scene.call("_update_roof_dissolve", false)
+	for _i in range(12):
+		await get_tree().process_frame
+	_save_shot("godot_%s_occluded_rim_proof.png" % tag)
+
+	# 5. Capture Act 4B Desolate Temple Road — 2-Hero Exorcism Duo (Iron-Crown Daoist + Lady Chen) with true 8-dir poses!
+	GameState.set_story_act("act4_chen_seeks_daoist_exorcism")
+	GameState.set_active_party(["iron_daoist", "lady_chen"], true)
 	_load_road(false)
 	for _i in range(6):
 		await get_tree().process_frame
 	if _active_scene is DesolateTempleRoadScene and _active_scene.has_method("setup_capture_pose"):
-		(_active_scene as DesolateTempleRoadScene).setup_capture_pose()
+		_active_scene.call("setup_capture_pose")
 	for _i in range(18):
 		await get_tree().process_frame
 	_save_shot("godot_%s_desolate_road.png" % tag)
 
-	# 5. Capture Boss Sanctum during Phase-2 Azure-Fanged Yaksha Lv.3 Boost BREAK!
-	_load_battle("painted_beauty", "market")
+	# 6. Capture Act 4B South Courtyard Showdown — 2-Hero (Iron-Crown Daoist + Lady Chen) vs Phase-2 Azure-Fanged Yaksha Lv.3 Boost BREAK!
+	GameState.set_active_party(["iron_daoist", "lady_chen"], true)
+	_load_battle("painted_beauty", "road")
 	for _i in range(22):
 		await get_tree().process_frame
 	if _active_scene is PaintedSkinBattleScene:

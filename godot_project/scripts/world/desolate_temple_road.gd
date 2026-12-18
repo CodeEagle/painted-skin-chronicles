@@ -1,26 +1,30 @@
 class_name DesolateTempleRoadScene
 extends Node3D
 ## Painted Skin: Taiyuan Nocturne — Mist-Shrouded Desolate Temple Road
-## Connects Taiyuan Market (South Gate) to the Exorcism Courtyard (North Gate).
-## Features rainy stone path, arched bridge over misty stream, gothic cypress & crimson-plum bokeh groves,
-## vermilion lantern posts, GothicRainAtmosphere, Daoist Exorcism Brazier (Full Heal + Banter),
-## 2 visible animated roaming ghosts (paper_wisp & grave_specter) with Millington perception + 0.55s '!' telegraph,
-## iron-strapped Offering Chest (+90 文 + anshen_soup), and Ancient Exorcism Stele (0.85 glow).
+## Connects Taiyuan Market (South Gate) to the South Courtyard Exorcism Arena (North Gate).
+## Features dynamic story-driven party projection (1, 2, or 4 heroes), true 8-direction locomotion
+## (HD2D-8DIR-01) with uniform 2.15m world height, act-aware Iron-Crown Daoist shrine camp
+## (Act 3 whisk grant & Act 4A rally), Daoist Exorcism Brazier, 2 animated roaming ghosts
+## (paper_wisp & grave_specter) with Millington perception + 0.55s '!' telegraph,
+## iron-strapped Offering Chest (+90 文 + anshen_soup), and Ancient Exorcism Stele.
 
 signal return_to_market
 signal enter_boss_courtyard
 signal enter_boss_sanctum
 signal encounter_triggered(enemy_id: String)
 signal brazier_banter_requested
+signal daoist_whisk_requested
+signal daoist_rally_requested
 
-const HERO_IDS: Array[String] = ["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"]
 const HERO_PIXEL_SIZE: float = 0.0086
+const HERO_WORLD_HEIGHT: float = 2.15
 const FOLLOW_STAGGER_M: float = 1.55
 const MOVE_SPEED: float = 4.65
 const STEP_DIST_INTERVAL: float = 0.72
 const GHOST_TELEGRAPH_DURATION: float = 0.55
 
 const BRAZIER_POS := Vector3(-3.6, 0.0, 5.2)
+const DAOIST_SHRINE_POS := Vector3(-2.6, 0.0, 4.9)
 const CHEST_POS := Vector3(4.8, 0.0, 4.6)
 const STELE_POS := Vector3(4.5, 0.0, -4.4)
 const SOUTH_GATE_POS := Vector3(0.0, 0.2, 7.6)
@@ -36,6 +40,9 @@ var _step_dist_accum: float = 0.0
 var _portal_cooldown: float = 0.0
 var _capture_frozen: bool = false
 var _elapsed: float = 0.0
+
+# Act-aware Iron-Crown Daoist NPC beside Brazier
+var _npc_daoist: HD2DAnimatedActor = null
 
 # Roaming field ghosts (Millington perception + 0.55s '!' telegraph)
 var _ghosts: Array[Dictionary] = []
@@ -64,36 +71,91 @@ var _active_interactable: String = ""
 func _ready() -> void:
 	_load_persistent_flags()
 	_build_environment_and_diorama()
-	_build_party_and_ghosts()
+	_build_daoist_npc()
+	rebuild_active_party(false)
+	_build_roaming_ghosts()
 	_build_hud_and_dialogue_ui()
 	_setup_camera()
+	_connect_gamestate_signals()
+	refresh_act_staging()
 	refresh_ui()
 	if AdaptiveBGM != null and AdaptiveBGM.has_method("set_mood"):
 		AdaptiveBGM.set_mood("trail")
 
 
+func _get_gs() -> Node:
+	return get_node_or_null("/root/GameState") if is_inside_tree() else null
+
+
+func _connect_gamestate_signals() -> void:
+	var gs := _get_gs()
+	if gs == null:
+		return
+	if gs.has_signal("party_changed") and not gs.is_connected("party_changed", _on_gamestate_party_changed):
+		gs.connect("party_changed", _on_gamestate_party_changed)
+
+
+func _on_gamestate_party_changed() -> void:
+	if _capture_frozen:
+		return
+	rebuild_active_party(true)
+	refresh_act_staging()
+	refresh_ui()
+
+
 func _t(zh: String, en: String) -> String:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and gs.has_method("t"):
 		return str(gs.call("t", zh, en))
 	return zh
 
 
 func _get_gold() -> int:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "gold" in gs:
 		return int(gs.get("gold"))
 	return 180
 
 
+func _get_story_act() -> String:
+	var gs := _get_gs()
+	if gs != null and "story_act" in gs:
+		var act_val := str(gs.get("story_act"))
+		if not act_val.is_empty():
+			return act_val
+	return "act3_seek_whisk_midnight_terror"
+
+
+func _is_hero_in_party(hero_id: String) -> bool:
+	var gs := _get_gs()
+	if gs != null and "party" in gs:
+		var p_val: Variant = gs.get("party")
+		if typeof(p_val) == TYPE_ARRAY:
+			for m in (p_val as Array):
+				if typeof(m) == TYPE_DICTIONARY and str((m as Dictionary).get("id", "")) == hero_id:
+					return true
+	return false
+
+
+func _has_story_flag(flag_name: String) -> bool:
+	var gs := _get_gs()
+	if gs == null:
+		return false
+	if gs.has_method("has_flag") and bool(gs.call("has_flag", flag_name)):
+		return true
+	if gs.has_method("has_key_item") and bool(gs.call("has_key_item", flag_name)):
+		return true
+	return false
+
+
 func _load_persistent_flags() -> void:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs == null:
 		return
 	if "defeated_road_enemies" in gs:
-		var arr = gs.get("defeated_road_enemies")
+		var arr: Variant = gs.get("defeated_road_enemies")
 		if typeof(arr) == TYPE_ARRAY:
-			for eid in arr:
+			for eid in (arr as Array):
 				_defeated_ids[str(eid)] = true
 	if "road_chest_opened" in gs and bool(gs.get("road_chest_opened")):
 		_chest_opened = true
@@ -201,7 +263,7 @@ func _build_environment_and_diorama() -> void:
 	# Sculpted Iron-Strapped Offering Chest (+90 文 + anshen_soup)
 	_build_offering_chest()
 
-	# Ancient Exorcism Stele (restrained 0.85 glow)
+	# Ancient Exorcism Stele (restrained glow)
 	_build_exorcism_stele()
 
 	# South Gate (Return to Market) & North Gate (Enter Boss Courtyard)
@@ -294,7 +356,6 @@ func _build_offering_chest() -> void:
 	body.position = Vector3(0.0, 0.24, 0.0)
 	chest.add_child(body)
 
-	# Iron vertical corner straps
 	var strap_m := BoxMesh.new()
 	strap_m.size = Vector3(0.09, 0.50, 0.68)
 	for sx in [-0.36, 0.36]:
@@ -304,7 +365,6 @@ func _build_offering_chest() -> void:
 		strap.position = Vector3(sx, 0.25, 0.0)
 		chest.add_child(strap)
 
-	# Hinged Lid Pivot
 	_chest_lid = Node3D.new()
 	_chest_lid.name = "ChestLidPivot"
 	_chest_lid.position = Vector3(0.0, 0.48, -0.32)
@@ -351,7 +411,6 @@ func _build_exorcism_stele() -> void:
 	stone_mat.metallic_specular = 0.02
 	stone_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
-	# Restrained jade exorcism rune face (prevents ACES bloom glare behind pale paper_wisp!)
 	var rune_mat := StandardMaterial3D.new()
 	rune_mat.albedo_color = Color(0.22, 0.58, 0.48)
 	rune_mat.emission_enabled = true
@@ -434,62 +493,168 @@ func _build_gate_marker(node_name: String, pos: Vector3, col: Color) -> void:
 	gate.add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 2.2, 0.0), col, 2.2, 7.0))
 
 
-func _build_party_and_ghosts() -> void:
-	# 1. 4 Animated Heroes with behind-wall silhouette rim
-	var sil_shader := ResourceLoader.load("res://shaders/occluded_silhouette.gdshader") as Shader
-	var start_positions := [
-		Vector3(0.0, 0.0, 5.4),
-		Vector3(0.2, 0.0, 6.2),
-		Vector3(-0.2, 0.0, 6.8),
-		Vector3(0.4, 0.0, 7.1),
-	]
-	for i in range(HERO_IDS.size()):
-		var hid := HERO_IDS[i]
+func _make_nameplate_3d(text_str: String, color: Color = Color(0.98, 0.88, 0.56)) -> Label3D:
+	var lbl := Label3D.new()
+	lbl.text = text_str
+	lbl.pixel_size = 0.0082
+	lbl.font_size = 28
+	lbl.modulate = color
+	lbl.outline_modulate = Color(0.04, 0.05, 0.09, 0.95)
+	lbl.outline_size = 8
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = false
+	lbl.position = Vector3(0.0, 2.62, 0.0)
+	return lbl
+
+
+func _build_daoist_npc() -> void:
+	_npc_daoist = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/iron_daoist_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
+	_npc_daoist.name = "RoadIronDaoistNPC"
+	_npc_daoist.position = DAOIST_SHRINE_POS
+	_npc_daoist.set_facing_dir8("se", "idle", true)
+	_npc_daoist.add_child(_make_nameplate_3d("铁冠道人", Color(0.98, 0.84, 0.46)))
+	_npc_daoist.visible = false
+	add_child(_npc_daoist)
+
+
+func _get_active_party_specs() -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	var gs := _get_gs()
+	if gs != null and "party" in gs:
+		var party_val: Variant = gs.get("party")
+		if typeof(party_val) == TYPE_ARRAY:
+			for entry in (party_val as Array):
+				if typeof(entry) == TYPE_DICTIONARY:
+					var d := entry as Dictionary
+					var hid := str(d.get("id", ""))
+					if hid.is_empty():
+						continue
+					var fpath := str(d.get("frames", "res://assets/sprites/animated/%s_frames.tres" % hid))
+					specs.append({"id": hid, "frames": fpath})
+	if specs.is_empty():
+		specs.append({"id": "wang_sheng", "frames": "res://assets/sprites/animated/wang_sheng_frames.tres"})
+	return specs
+
+
+func _default_party_positions(count: int) -> Array[Vector3]:
+	match count:
+		1:
+			return [Vector3(0.0, 0.0, 5.35)]
+		2:
+			return [
+				Vector3(-0.85, 0.0, 5.20),
+				Vector3(0.85, 0.0, 5.55),
+			]
+		_:
+			return [
+				Vector3(0.0, 0.0, 5.20),
+				Vector3(0.35, 0.0, 5.95),
+				Vector3(-0.35, 0.0, 6.45),
+				Vector3(0.45, 0.0, 6.90),
+			]
+
+
+func rebuild_active_party(preserve_pos: bool = false) -> void:
+	## Dynamically spawns active heroes from GameState.party (1, 2, or 4) with uniform 2.15m height
+	## and true 8-direction locomotion.
+	var saved_leader_pos := Vector3(0.0, 0.0, 5.35)
+	var saved_dir8 := "n"
+	if preserve_pos and not _heroes.is_empty():
+		var old_holder: Node3D = _heroes[0]["holder"]
+		var old_actor: HD2DAnimatedActor = _heroes[0]["actor"]
+		if is_instance_valid(old_holder):
+			saved_leader_pos = old_holder.position
+		if is_instance_valid(old_actor):
+			saved_dir8 = old_actor.current_dir8
+
+	for h in _heroes:
+		var old_h: Node3D = h["holder"]
+		if is_instance_valid(old_h):
+			old_h.queue_free()
+	_heroes.clear()
+
+	var specs := _get_active_party_specs()
+	var default_positions := _default_party_positions(specs.size())
+
+	for i in range(specs.size()):
+		var hid: String = str(specs[i]["id"])
+		var fpath: String = str(specs[i]["frames"])
 		var holder := Node3D.new()
 		holder.name = "RoadHero_%s" % hid
-		holder.position = start_positions[i]
+		if preserve_pos:
+			holder.position = saved_leader_pos + Vector3(0.0, 0.0, float(i) * FOLLOW_STAGGER_M * 0.65)
+		else:
+			holder.position = default_positions[mini(i, default_positions.size() - 1)]
 		add_child(holder)
 
-		var actor := HD2DAnimatedActor.create_from_frames(
-			"res://assets/sprites/animated/%s_frames.tres" % hid,
-			HERO_PIXEL_SIZE
-		)
+		var actor := HD2DAnimatedActor.create_from_frames(fpath, HERO_PIXEL_SIZE, HERO_WORLD_HEIGHT)
 		actor.name = "Sprite"
+		actor.set_facing_dir8(saved_dir8 if preserve_pos else "n", "idle", true)
+		actor.enable_occluded_silhouette(Color(1.0, 0.82, 0.34, 0.94), 2.0)
 		holder.add_child(actor)
-
-		var sil_mat: ShaderMaterial = null
-		var sil_quad: MeshInstance3D = null
-		if sil_shader != null:
-			var sp_tex := HD2DSceneHelpers.load_pixel_texture("res://assets/sprites/party/hero_%s.png" % hid)
-			if sp_tex != null:
-				sil_mat = ShaderMaterial.new()
-				sil_mat.shader = sil_shader
-				sil_mat.set_shader_parameter("sprite_tex", sp_tex)
-				sil_mat.set_shader_parameter("rim_color", Color(0.98, 0.76, 0.30, 0.78))
-				sil_mat.set_shader_parameter("rim_strength", 0.0)
-				sil_quad = MeshInstance3D.new()
-				var qm := QuadMesh.new()
-				qm.size = Vector2(1.75, 2.35)
-				sil_quad.mesh = qm
-				sil_quad.material_override = sil_mat
-				sil_quad.position = Vector3(0.0, 1.18, 0.0)
-				sil_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				holder.add_child(sil_quad)
 
 		_heroes.append({
 			"id": hid,
 			"holder": holder,
 			"actor": actor,
-			"sil_mat": sil_mat,
-			"sil_quad": sil_quad,
-			"rim_strength": 0.0,
 		})
 
+	var lead_pos: Vector3 = (_heroes[0]["holder"] as Node3D).position
 	_trail_points.clear()
-	for k in range(36):
-		_trail_points.append(Vector3(0.0, 0.0, 5.4 + float(k) * 0.12))
+	for k in range(40):
+		_trail_points.append(Vector3(lead_pos.x, lead_pos.y, lead_pos.z + float(k) * 0.12))
 
-	# 2. 2 Visible Animated Roaming Ghosts (HD2DAnimatedActor inherits AnimatedSprite3D -> SpriteBase3D)
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
+
+
+func refresh_act_staging() -> void:
+	## Shows Iron-Crown Daoist beside BRAZIER_POS during Act 3 (whisk grant) and Act 4A (rally),
+	## hiding him once he joins GameState.party!
+	var act_id := _get_story_act()
+	var daoist_in_party := _is_hero_in_party("iron_daoist")
+	var show_daoist := false
+	if not daoist_in_party:
+		if act_id == "act3_seek_whisk_midnight_terror":
+			show_daoist = true
+		elif act_id == "act4_chen_seeks_daoist_exorcism":
+			show_daoist = true
+
+	if is_instance_valid(_npc_daoist):
+		_npc_daoist.visible = show_daoist
+		if show_daoist:
+			_npc_daoist.position = DAOIST_SHRINE_POS
+			_npc_daoist.set_facing_dir8("se", "idle", false)
+
+	_update_zone_plate_for_act(act_id, daoist_in_party)
+	_update_interact_prompt()
+
+
+func _update_zone_plate_for_act(act_id: String, daoist_in_party: bool) -> void:
+	match act_id:
+		"act3_seek_whisk_midnight_terror":
+			_zone_title_lbl.text = _t("◆ 第三幕 · 荒郊破庙古道", "◆ Act III · Desolate Temple Road")
+			if _has_story_flag("whisk_talisman"):
+				_zone_sub_lbl.text = _t("已得镇邪拂尘 · 速从南门归家悬于寝门", "Whisk Obtained · Return South to Hang on Bedroom Door")
+			else:
+				_zone_sub_lbl.text = _t("阴雾绕石桥 · 火盆旁长跪求铁冠道人赐拂尘", "Misty Road · Kneel Before Iron-Crown Daoist by Brazier")
+		"act4_chen_seeks_daoist_exorcism":
+			if daoist_in_party:
+				_zone_title_lbl.text = _t("◆ 第四幕 · 铁冠道人与陈氏同赴南院", "◆ Act IV · Daoist & Lady Chen March North")
+				_zone_sub_lbl.text = _t("双人同行 · 越石桥直入北门南院驱魔", "Duo Exorcism · Cross Bridge to North South-Courtyard Gate")
+			else:
+				_zone_title_lbl.text = _t("◆ 第四幕 · 陈氏独行破庙古道", "◆ Act IV · Lady Chen on Temple Road")
+				_zone_sub_lbl.text = _t("凄雨寒雾 · 速至火盆旁泣请铁冠道人同归伏妖", "Rainy Mist · Rally Iron-Crown Daoist Beside the Brazier")
+		_:
+			_zone_title_lbl.text = _t("◆ 荒郊破庙古道", "◆ Desolate Temple Road")
+			_zone_sub_lbl.text = _t("阴雾绕石桥 · 北行直抵南院驱魔场", "Misty Stone Bridge · North to Exorcism Courtyard")
+
+
+func _build_roaming_ghosts() -> void:
 	var ghost_specs := [
 		{
 			"id": "paper_wisp",
@@ -526,12 +691,10 @@ func _build_party_and_ghosts() -> void:
 		sprite_actor.name = "GhostSprite"
 		root.add_child(sprite_actor)
 
-		# Restrained spectral rim light offset slightly behind sprite (prevents pale sprite ACES washout!)
 		var light_energy := 0.55 if gid == "paper_wisp" else 1.15
 		var glight := HD2DSceneHelpers.make_warm_lantern_light(Vector3(0.0, 1.4, -0.55), spec["glow"], light_energy, 4.4)
 		root.add_child(glight)
 
-		# 3D '!' Telegraph Label (visible during 0.55s alert window!)
 		var alert_lbl := Label3D.new()
 		alert_lbl.name = "TelegraphBang"
 		alert_lbl.text = "!"
@@ -567,11 +730,11 @@ func _build_party_and_ghosts() -> void:
 
 func mark_enemy_defeated(enemy_id: String) -> void:
 	_defeated_ids[enemy_id] = true
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "defeated_road_enemies" in gs:
-		var arr = gs.get("defeated_road_enemies")
-		if typeof(arr) == TYPE_ARRAY and not arr.has(enemy_id):
-			arr.append(enemy_id)
+		var arr: Variant = gs.get("defeated_road_enemies")
+		if typeof(arr) == TYPE_ARRAY and not (arr as Array).has(enemy_id):
+			(arr as Array).append(enemy_id)
 	for g in _ghosts:
 		if str(g["id"]) == enemy_id:
 			g["state"] = "defeated"
@@ -585,7 +748,8 @@ func mark_enemy_defeated(enemy_id: String) -> void:
 func _setup_camera() -> void:
 	_camera_rig = HD2DCameraRig.new()
 	_camera_rig.name = "RoadCameraRig"
-	_camera_rig.target = _heroes[0]["holder"] as Node3D
+	if not _heroes.is_empty():
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
 	_camera_rig.pitch_degrees = -29.0
 	_camera_rig.default_fov = 24.5
 	_camera_rig.distance = 23.5
@@ -619,8 +783,8 @@ func _build_hud_and_dialogue_ui() -> void:
 	_zone_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_zone_panel.offset_left = 28
 	_zone_panel.offset_top = 20
-	_zone_panel.offset_right = 420
-	_zone_panel.offset_bottom = 82
+	_zone_panel.offset_right = 450
+	_zone_panel.offset_bottom = 84
 	var zv := VBoxContainer.new()
 	zv.add_theme_constant_override("separation", 2)
 	_zone_title_lbl.add_theme_font_size_override("font_size", 21)
@@ -637,8 +801,8 @@ func _build_hud_and_dialogue_ui() -> void:
 	_prompt_panel.anchor_right = 0.5
 	_prompt_panel.anchor_top = 1.0
 	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -290
-	_prompt_panel.offset_right = 290
+	_prompt_panel.offset_left = -310
+	_prompt_panel.offset_right = 310
 	_prompt_panel.offset_top = -126
 	_prompt_panel.offset_bottom = -70
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -685,11 +849,10 @@ func set_exploration_hud_visible(vis: bool) -> void:
 
 
 func refresh_ui() -> void:
-	_zone_title_lbl.text = _t("◆ 荒郊破庙古道", "◆ Desolate Temple Road")
-	_zone_sub_lbl.text = _t("阴雾绕石桥 · 北行直抵书斋驱魔院", "Misty Stone Bridge · North to Exorcism Courtyard")
+	_update_zone_plate_for_act(_get_story_act(), _is_hero_in_party("iron_daoist"))
 	_controls_lbl.text = _t(
-		"WASD 移动   ·   E 火盆夜话/宝箱/古碑/出入关卡   ·   Tab 队伍   ·   避开或迎战巡游孤魂",
-		"WASD Move   ·   E Brazier/Chest/Stele/Gates   ·   Tab Party   ·   Evade or Fight Roaming Ghosts"
+		"WASD 八向移动   ·   E 铁冠道人/火盆/宝箱/古碑/出入关卡   ·   Tab 队伍   ·   避开或迎战巡游孤魂",
+		"WASD 8-Dir Move   ·   E Daoist/Brazier/Chest/Stele/Gates   ·   Tab Party   ·   Evade or Fight Ghosts"
 	)
 	_refresh_quest_banner()
 	_update_interact_prompt()
@@ -698,12 +861,18 @@ func refresh_ui() -> void:
 func _refresh_quest_banner() -> void:
 	if not is_instance_valid(_dialogue_ui) or not _hud_visible:
 		return
+	var gs := _get_gs()
+	if gs != null and "quest_step" in gs:
+		var q := RPGData.get_quest_banner_text(str(gs.get("quest_step")), str(gs.get("locale")), bool(gs.get("boss_defeated")))
+		if not q.is_empty():
+			_dialogue_ui.update_quest_banner(q, _get_gold())
+			return
 	var remaining := 0
 	for g in _ghosts:
 		if str(g["state"]) != "defeated":
 			remaining += 1
 	var step_txt := _t(
-		"★ 穿越破庙古道（余灵 %d）· 步入北门书斋驱魔院" % remaining,
+		"★ 穿越破庙古道（余灵 %d）· 步入北门南院驱魔" % remaining,
 		"★ Cross Desolate Temple Road (%d Spirits) · Enter North Gate" % remaining
 	)
 	_dialogue_ui.update_quest_banner(step_txt, _get_gold())
@@ -736,8 +905,12 @@ func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
 		else:
 			p.z = -1.95
 
-	# Keep slight clearance around solid props (brazier, chest, stele)
-	for obs in [[BRAZIER_POS, 0.95], [CHEST_POS, 0.85], [STELE_POS, 0.85]]:
+	# Keep slight clearance around solid props (brazier, chest, stele, and visible Daoist NPC)
+	var obstacles: Array = [[BRAZIER_POS, 0.95], [CHEST_POS, 0.85], [STELE_POS, 0.85]]
+	if is_instance_valid(_npc_daoist) and _npc_daoist.visible:
+		obstacles.append([DAOIST_SHRINE_POS, 0.78])
+
+	for obs in obstacles:
 		var opos: Vector3 = obs[0]
 		var rad: float = float(obs[1])
 		var dvec := Vector2(p.x - opos.x, p.z - opos.z)
@@ -759,20 +932,23 @@ func _update_interact_prompt() -> void:
 	if _heroes.is_empty():
 		return
 	var lp: Vector3 = (_heroes[0]["holder"] as Node3D).position
+	var act_id := _get_story_act()
 	var best_id := ""
 	var best_dist := 999.0
 
-	var checks := [
-		["brazier", BRAZIER_POS, 2.25],
+	var checks: Array = [
+		["brazier", BRAZIER_POS, 2.05],
 		["stele", STELE_POS, 2.20],
 		["south_gate", SOUTH_GATE_POS, 2.20],
 		["north_gate", NORTH_GATE_POS, 2.25],
 	]
+	if is_instance_valid(_npc_daoist) and _npc_daoist.visible:
+		checks.append(["daoist_npc", DAOIST_SHRINE_POS, 2.35])
 	if not _chest_opened:
 		checks.append(["chest", CHEST_POS, 2.05])
 
 	for chk in checks:
-		var cid: String = chk[0]
+		var cid: String = str(chk[0])
 		var cpos: Vector3 = chk[1]
 		var rad: float = float(chk[2])
 		var d := Vector2(lp.x - cpos.x, lp.z - cpos.z).length()
@@ -787,6 +963,11 @@ func _update_interact_prompt() -> void:
 
 	_prompt_panel.visible = true
 	match best_id:
+		"daoist_npc":
+			if act_id == "act4_chen_seeks_daoist_exorcism":
+				_prompt_lbl.text = _t("[E] 泣告铁冠道人 · 请随我赴南院伏妖", "[E] Rally Iron-Crown Daoist · Exorcise the Demon")
+			else:
+				_prompt_lbl.text = _t("[E] 长跪求铁冠道人赐【镇邪拂尘】", "[E] Kneel & Implore Daoist for Exorcism Whisk")
 		"brazier":
 			_prompt_lbl.text = _t("[E] 镇邪火盆 · 夜话回满 HP/SP", "[E] Daoist Brazier · Night Banter & Full Heal")
 		"chest":
@@ -796,19 +977,22 @@ func _update_interact_prompt() -> void:
 		"south_gate":
 			_prompt_lbl.text = _t("[E] 返回太原暮市", "[E] Return to Taiyuan Market")
 		"north_gate":
-			_prompt_lbl.text = _t("[E] 步入书斋驱魔院", "[E] Enter Exorcism Courtyard")
+			if act_id == "act4_chen_seeks_daoist_exorcism" and _is_hero_in_party("iron_daoist"):
+				_prompt_lbl.text = _t("[E] 步入南院 · 联手诛灭画皮妖鬼", "[E] Enter South Courtyard · Exorcise Painted Skin")
+			else:
+				_prompt_lbl.text = _t("[E] 步入南院驱魔场", "[E] Enter Exorcism Courtyard")
 
 
 func _full_heal_party() -> void:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs == null:
 		return
 	if gs.has_method("full_heal_party"):
 		gs.call("full_heal_party")
 	elif "party" in gs:
-		var party_arr = gs.get("party")
+		var party_arr: Variant = gs.get("party")
 		if typeof(party_arr) == TYPE_ARRAY:
-			for m in party_arr:
+			for m in (party_arr as Array):
 				if typeof(m) == TYPE_DICTIONARY:
 					m["hp"] = int(m.get("max_hp", 100))
 					m["sp"] = int(m.get("max_sp", 40))
@@ -826,7 +1010,7 @@ func _open_offering_chest() -> void:
 	if is_instance_valid(_chest_light):
 		_chest_light.light_energy = 0.25
 
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null:
 		if "gold" in gs:
 			gs.set("gold", int(gs.get("gold")) + 90)
@@ -851,7 +1035,23 @@ func _open_offering_chest() -> void:
 func _trigger_interaction() -> void:
 	if _active_interactable.is_empty():
 		return
+	var act_id := _get_story_act()
 	match _active_interactable:
+		"daoist_npc":
+			if not _heroes.is_empty() and is_instance_valid(_npc_daoist):
+				var lh: Node3D = _heroes[0]["holder"]
+				var la: HD2DAnimatedActor = _heroes[0]["actor"]
+				var delta_xz := Vector2(_npc_daoist.position.x - lh.position.x, _npc_daoist.position.z - lh.position.z)
+				if delta_xz.length_squared() > 0.0004:
+					la.set_facing_dir8(HD2DAnimatedActor.vector_to_dir8(delta_xz), "idle", false)
+					_npc_daoist.set_facing_dir8(HD2DAnimatedActor.vector_to_dir8(-delta_xz), "idle", false)
+			_full_heal_party()
+			if AudioSynth != null:
+				AudioSynth.play_boost_chime(2)
+			if act_id == "act4_chen_seeks_daoist_exorcism":
+				daoist_rally_requested.emit()
+			else:
+				daoist_whisk_requested.emit()
 		"brazier":
 			_full_heal_party()
 			if AudioSynth != null:
@@ -887,21 +1087,39 @@ func _trigger_interaction() -> void:
 
 
 func setup_capture_pose() -> void:
-	## Cleanly frames all 4 heroes + glowing Daoist brazier + floating Paper-Doll Lantern Wisp & Grave Specter with zero overlap!
+	## Cleanly stages the current GameState.party (1, 2, or 4 heroes) on the south stone approach
+	## (z = 4.0..4.3) facing angled 8-dir sprites with ZERO parapet clipping, plus glowing Daoist
+	## brazier & visible Paper-Doll Lantern Wisp & Grave Specter across the bridge!
 	_capture_frozen = true
+	rebuild_active_party(false)
+	refresh_act_staging()
 
-	var hero_poses := [
-		Vector3(-1.75, 0.0, 4.15),
-		Vector3(-0.35, 0.0, 4.45),
-		Vector3(1.05, 0.0, 4.55),
-		Vector3(2.45, 0.0, 4.25),
-	]
+	var hero_poses: Array[Vector3]
+	var hero_dirs: Array[String]
+	if _heroes.size() <= 1:
+		hero_poses = [Vector3(0.0, 0.0, 4.15)]
+		hero_dirs = ["nw"]
+	elif _heroes.size() == 2:
+		hero_poses = [
+			Vector3(-1.10, 0.0, 4.05),
+			Vector3(1.15, 0.0, 4.25),
+		]
+		hero_dirs = ["ne", "nw"]
+	else:
+		hero_poses = [
+			Vector3(-1.75, 0.0, 4.05),
+			Vector3(-0.40, 0.0, 4.25),
+			Vector3(0.95, 0.0, 4.25),
+			Vector3(2.30, 0.0, 4.10),
+		]
+		hero_dirs = ["ne", "ne", "nw", "nw"]
+
 	for i in range(mini(_heroes.size(), hero_poses.size())):
 		var holder: Node3D = _heroes[i]["holder"]
 		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
+		holder.visible = true
 		holder.position = hero_poses[i]
-		actor.flip_h = false
-		actor.play_state("idle")
+		actor.set_facing_dir8(hero_dirs[i], "idle", true)
 
 	for g in _ghosts:
 		var root: Node3D = g["root"]
@@ -917,6 +1135,7 @@ func setup_capture_pose() -> void:
 			root.position = Vector3(-2.85, 0.16, -1.65)
 
 	if is_instance_valid(_camera_rig):
+		_camera_rig.clear_focus_rack()
 		_camera_rig.target = null
 		_camera_rig.global_position = Vector3(0.1, 1.05, 1.65)
 		_camera_rig.snap_to_target()
@@ -934,13 +1153,12 @@ func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool
 		if not is_instance_valid(root):
 			continue
 
-		# Subtle ghostly levitation bob
 		var bob := 0.14 + sin(_elapsed * 2.8 + float(g["bob_phase"])) * 0.08
 		root.position.y = bob
 
 		if _capture_frozen or not can_trigger:
 			if actor != null:
-				actor.play_state("idle")
+				actor.update_locomotion(Vector2.ZERO, false)
 			continue
 
 		var to_player := Vector2(leader_pos.x - root.position.x, leader_pos.z - root.position.z)
@@ -962,8 +1180,7 @@ func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool
 					root.position.x += dir.x * 1.55 * delta
 					root.position.z += dir.y * 1.55 * delta
 					if actor != null:
-						actor.flip_h = dir.x < 0.0
-						actor.play_state("walk")
+						actor.update_locomotion(dir, true)
 
 				# Millington perception check -> enter 0.55s '!' telegraph!
 				if dist_player <= detect_r:
@@ -972,8 +1189,7 @@ func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool
 					if is_instance_valid(alert_lbl):
 						alert_lbl.visible = true
 					if actor != null:
-						actor.flip_h = to_player.x < 0.0
-						actor.play_state("idle")
+						actor.update_locomotion(to_player, false)
 					if AudioSynth != null:
 						AudioSynth.play_ui_tick()
 
@@ -984,7 +1200,7 @@ func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool
 					alert_lbl.visible = true
 					alert_lbl.position.y = 3.05 + sin(_elapsed * 24.0) * 0.08
 				if actor != null:
-					actor.flip_h = to_player.x < 0.0
+					actor.update_locomotion(to_player, false)
 				if rem <= 0.0:
 					if is_instance_valid(alert_lbl):
 						alert_lbl.visible = false
@@ -1009,8 +1225,7 @@ func _update_roaming_ghosts(delta: float, leader_pos: Vector3, can_trigger: bool
 					root.position.x += cdir.x * 3.55 * delta
 					root.position.z += cdir.y * 3.55 * delta
 					if actor != null:
-						actor.flip_h = cdir.x < 0.0
-						actor.play_state("walk")
+						actor.update_locomotion(cdir, true)
 					if dist_player <= 1.38 and not bool(g["triggered"]):
 						g["triggered"] = true
 						g["state"] = "engaged"
@@ -1037,43 +1252,42 @@ func _process(delta: float) -> void:
 	var leader_holder: Node3D = _heroes[0]["holder"]
 	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
 
-	var move_vec := Vector2.ZERO
-	if can_move:
-		move_vec = Vector2(
-			Input.get_axis("move_left", "move_right"),
-			Input.get_axis("move_up", "move_down")
-		)
-	if move_vec.length() > 1.0:
-		move_vec = move_vec.normalized()
-
-	if move_vec.length() > 0.12:
-		var prev_pos := leader_holder.position
-		var next_pos := _clamp_walkable_position(
-			prev_pos + Vector3(move_vec.x, 0.0, move_vec.y) * MOVE_SPEED * delta,
-			prev_pos
-		)
-		var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
-		leader_holder.position = next_pos
-		if absf(move_vec.x) > 0.08:
-			leader_actor.flip_h = move_vec.x < 0.0
-		leader_actor.play_state("walk")
-
-		if step_delta > 0.001:
-			_trail_points.push_front(next_pos)
-			if _trail_points.size() > 180:
-				_trail_points.resize(180)
-			_step_dist_accum += step_delta
-			if _step_dist_accum >= STEP_DIST_INTERVAL:
-				_step_dist_accum = 0.0
-				var surf := _detect_surface(next_pos)
-				if AudioSynth != null:
-					AudioSynth.play_footstep(surf)
-				if is_instance_valid(_atmo):
-					_atmo.spawn_step_dust(next_pos, surf)
-	else:
-		leader_actor.play_state("idle")
-
 	if not _capture_frozen:
+		var move_vec := Vector2.ZERO
+		if can_move:
+			move_vec = Vector2(
+				Input.get_axis("move_left", "move_right"),
+				Input.get_axis("move_up", "move_down")
+			)
+		if move_vec.length() > 1.0:
+			move_vec = move_vec.normalized()
+
+		var is_moving := move_vec.length() > 0.12
+		if is_moving:
+			var prev_pos := leader_holder.position
+			var next_pos := _clamp_walkable_position(
+				prev_pos + Vector3(move_vec.x, 0.0, move_vec.y) * MOVE_SPEED * delta,
+				prev_pos
+			)
+			var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
+			leader_holder.position = next_pos
+			leader_actor.update_locomotion(move_vec, true)
+
+			if step_delta > 0.001:
+				_trail_points.push_front(next_pos)
+				if _trail_points.size() > 180:
+					_trail_points.resize(180)
+				_step_dist_accum += step_delta
+				if _step_dist_accum >= STEP_DIST_INTERVAL:
+					_step_dist_accum = 0.0
+					var surf := _detect_surface(next_pos)
+					if AudioSynth != null:
+						AudioSynth.play_footstep(surf)
+					if is_instance_valid(_atmo):
+						_atmo.spawn_step_dust(next_pos, surf)
+		else:
+			leader_actor.update_locomotion(Vector2.ZERO, false)
+
 		for idx in range(1, _heroes.size()):
 			var desired_pos := _sample_trail_at_distance(FOLLOW_STAGGER_M * float(idx))
 			var h_holder: Node3D = _heroes[idx]["holder"]
@@ -1082,30 +1296,24 @@ func _process(delta: float) -> void:
 			h_holder.position = prev_h.lerp(desired_pos, 1.0 - exp(-9.5 * delta))
 			var h_vel := h_holder.position - prev_h
 			var h_spd := Vector2(h_vel.x, h_vel.z).length() / maxf(delta, 0.001)
-			if h_spd > 0.45:
-				h_actor.play_state("walk")
-				if absf(h_vel.x) > 0.003:
-					h_actor.flip_h = h_vel.x < 0.0
-			else:
-				h_actor.play_state("idle")
+			h_actor.update_locomotion(Vector2(h_vel.x, h_vel.z), h_spd > 0.35)
+
+		# Gate walk-in transitions
+		if can_move and _portal_cooldown <= 0.0:
+			var lp := leader_holder.position
+			if Vector2(lp.x - SOUTH_GATE_POS.x, lp.z - SOUTH_GATE_POS.z).length() < 1.15 and move_vec.y > 0.2:
+				_portal_cooldown = 1.0
+				if AudioSynth != null:
+					AudioSynth.play_ui_tick()
+				return_to_market.emit()
+			elif Vector2(lp.x - NORTH_GATE_POS.x, lp.z - NORTH_GATE_POS.z).length() < 1.15 and move_vec.y < -0.2:
+				_portal_cooldown = 1.0
+				if AudioSynth != null:
+					AudioSynth.play_boost_chime(1)
+				enter_boss_courtyard.emit()
+				enter_boss_sanctum.emit()
 
 	_update_roaming_ghosts(delta, leader_holder.position, can_move)
-
-	# Gate walk-in transitions
-	if can_move and _portal_cooldown <= 0.0:
-		var lp := leader_holder.position
-		if Vector2(lp.x - SOUTH_GATE_POS.x, lp.z - SOUTH_GATE_POS.z).length() < 1.15 and move_vec.y > 0.2:
-			_portal_cooldown = 1.0
-			if AudioSynth != null:
-				AudioSynth.play_ui_tick()
-			return_to_market.emit()
-		elif Vector2(lp.x - NORTH_GATE_POS.x, lp.z - NORTH_GATE_POS.z).length() < 1.15 and move_vec.y < -0.2:
-			_portal_cooldown = 1.0
-			if AudioSynth != null:
-				AudioSynth.play_boost_chime(1)
-			enter_boss_courtyard.emit()
-			enter_boss_sanctum.emit()
-
 	_update_interact_prompt()
 
 

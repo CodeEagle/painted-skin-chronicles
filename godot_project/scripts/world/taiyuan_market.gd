@@ -1,19 +1,25 @@
 class_name TaiyuanMarketScene
 extends Node3D
 ## Painted Skin: Taiyuan Nocturne — Rainy Taiyuan Dusk Market & Wang's Study Courtyard
-## Features matte flagstones, misty canal under arched bridge, Scholar's Study Pavilion with
-## smooth 0.45s detachable Roof dissolve + study interior, Watchtower, outer-framed bokeh trees,
-## candlelit Study Window Peek trigger, Watchman Zhao & Apothecary Zhou (Rest 30 文 + Shop),
-## 4 animated Ming-Qing heroes with 1.55m follow stagger, behind-wall golden rim silhouette,
+## Dynamic 6-Act Living World with True 8-Direction Locomotion (HD2D-8DIR-01),
+## organic story-driven party projection (1, 2, or 4 heroes + Act 1 escort NPC),
+## act-aware world NPCs & Gurney desaturated ink-slate time-of-day atmospheres,
+## detachable 0.45s Study Roof dissolve, behind-wall golden rim silhouettes,
 ## 4-surface footsteps + wet dust, and North Ghost-Jade Gate to Desolate Temple Road.
 
 signal enter_desolate_road
 signal enter_boss_battle
 signal window_peek_triggered
+signal beauty_encounter_triggered
+signal daoist_warning_triggered
+signal midnight_terror_triggered
+signal beggar_trial_triggered
+signal heart_restoration_triggered
 
-const HERO_IDS: Array[String] = ["wang_sheng", "lady_chen", "iron_daoist", "mad_beggar"]
 const HERO_PIXEL_SIZE: float = 0.0086
+const HERO_WORLD_HEIGHT: float = 2.15
 const FOLLOW_STAGGER_M: float = 1.55
+const ESCORT_LAG_M: float = 1.45
 const MOVE_SPEED: float = 4.65
 const STEP_DIST_INTERVAL: float = 0.72
 const ROOF_DISSOLVE_DURATION: float = 0.45
@@ -25,16 +31,27 @@ const WATCHMAN_POS := Vector3(-5.8, 0.0, 3.45)
 const APOTHECARY_POS := Vector3(4.3, 0.0, 1.35)
 const WATCHTOWER_POS := Vector3(-6.2, 0.0, -4.6)
 
+# Act-aware Story NPC coordinates (unobstructed foreground rain-slick courtyard south of bridge parapet!)
+const BEAUTY_NPC_POS := Vector3(-1.15, 0.0, 3.30)
+const DAOIST_NPC_POS := Vector3(-1.35, 0.0, 3.35)
+const BEGGAR_NPC_POS := Vector3(-1.25, 0.0, 3.35)
+
 var _portal_pos: Vector3 = Vector3(0.0, 0.2, -7.2)
 
+var _world_env: WorldEnvironment = null
+var _moon_light: DirectionalLight3D = null
 var _camera_rig: HD2DCameraRig
 var _atmo: GothicRainAtmosphere
 var _dialogue_ui: RPGDialogueShopUI
 
 var _heroes: Array[Dictionary] = []
+var _escort_id: String = ""
+var _escort_holder: Node3D = null
+var _escort_actor: HD2DAnimatedActor = null
 var _trail_points: Array[Vector3] = []
 var _step_dist_accum: float = 0.0
 var _portal_cooldown: float = 0.0
+var _capture_frozen: bool = false
 
 # Detachable Roof dissolve state
 var _roof_meshes: Array[MeshInstance3D] = []
@@ -42,11 +59,14 @@ var _roof_dissolved: bool = false
 var _roof_tween: Tween = null
 var _roof_alpha: float = 0.0
 
-# Interactable visual markers
+# Interactable visual markers & persistent + act-aware NPCs
 var _window_beacon: MeshInstance3D = null
 var _portal_beacon: MeshInstance3D = null
 var _npc_zhao: HD2DAnimatedActor = null
 var _npc_zhou: HD2DAnimatedActor = null
+var _npc_beauty: HD2DAnimatedActor = null
+var _npc_daoist: HD2DAnimatedActor = null
+var _npc_beggar: HD2DAnimatedActor = null
 
 # Exploration HUD
 var _hud_layer := CanvasLayer.new()
@@ -67,54 +87,104 @@ var _elapsed: float = 0.0
 
 func _ready() -> void:
 	_build_environment_and_diorama()
-	_build_npcs_and_party()
+	_build_persistent_npcs()
+	_build_story_npcs()
+	rebuild_active_party(false)
 	_build_hud_and_dialogue_ui()
 	_setup_camera()
-	_refresh_quest_banner()
+	_connect_gamestate_signals()
+	refresh_act_staging()
 	refresh_ui()
 	if AdaptiveBGM != null and AdaptiveBGM.has_method("set_mood"):
 		AdaptiveBGM.set_mood("town")
 
 
+func _get_gs() -> Node:
+	return get_node_or_null("/root/GameState") if is_inside_tree() else null
+
+
+func _connect_gamestate_signals() -> void:
+	var gs := _get_gs()
+	if gs == null:
+		return
+	if gs.has_signal("party_changed") and not gs.is_connected("party_changed", _on_gamestate_party_changed):
+		gs.connect("party_changed", _on_gamestate_party_changed)
+
+
+func _on_gamestate_party_changed() -> void:
+	if _capture_frozen:
+		return
+	rebuild_active_party(true)
+	refresh_act_staging()
+	refresh_ui()
+
+
 func _t(zh: String, en: String) -> String:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and gs.has_method("t"):
 		return str(gs.call("t", zh, en))
 	return zh
 
 
 func _is_reduced_motion() -> bool:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "reduced_motion" in gs:
 		return bool(gs.get("reduced_motion"))
 	return false
 
 
 func _get_gold() -> int:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "gold" in gs:
 		return int(gs.get("gold"))
 	return 180
 
 
 func _get_inventory() -> Dictionary:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "inventory" in gs and typeof(gs.get("inventory")) == TYPE_DICTIONARY:
 		return gs.get("inventory")
 	return {}
 
 
-func _build_environment_and_diorama() -> void:
-	var we := HD2DSceneHelpers.build_hd2d_environment(false)
-	add_child(we)
+func _get_story_act() -> String:
+	var gs := _get_gs()
+	if gs != null and "story_act" in gs:
+		var act_val := str(gs.get("story_act"))
+		if not act_val.is_empty():
+			return act_val
+	return "act2_market_warning_and_peek"
 
-	var moon := DirectionalLight3D.new()
-	moon.name = "TaiyuanMoonlight"
-	moon.light_color = Color(0.76, 0.80, 0.86)
-	moon.light_energy = 0.78
-	moon.shadow_enabled = true
-	moon.rotation_degrees = Vector3(-45.0, 28.0, 0.0)
-	add_child(moon)
+
+func _get_escort_npc_id() -> String:
+	var gs := _get_gs()
+	if gs != null and "escort_npc_id" in gs:
+		return str(gs.get("escort_npc_id"))
+	return ""
+
+
+func _has_story_flag(flag_name: String) -> bool:
+	var gs := _get_gs()
+	if gs == null:
+		return false
+	if gs.has_method("has_flag") and bool(gs.call("has_flag", flag_name)):
+		return true
+	if gs.has_method("has_key_item") and bool(gs.call("has_key_item", flag_name)):
+		return true
+	return false
+
+
+func _build_environment_and_diorama() -> void:
+	_world_env = HD2DSceneHelpers.build_hd2d_environment(false)
+	add_child(_world_env)
+
+	_moon_light = DirectionalLight3D.new()
+	_moon_light.name = "TaiyuanMoonlight"
+	_moon_light.light_color = Color(0.76, 0.80, 0.86)
+	_moon_light.light_energy = 0.78
+	_moon_light.shadow_enabled = true
+	_moon_light.rotation_degrees = Vector3(-45.0, 28.0, 0.0)
+	add_child(_moon_light)
 
 	# Rain-slicked dark flagstones plaza
 	var ground := MeshInstance3D.new()
@@ -139,7 +209,7 @@ func _build_environment_and_diorama() -> void:
 		flank.position = Vector3(gx, 0.02, -0.5)
 		add_child(flank)
 
-	# Rain puddles along flagstones for water-step contrast
+	# Rain puddles / canal along flagstones for water-step contrast
 	var puddle_shader := ResourceLoader.load("res://shaders/hd2d_water.gdshader") as Shader
 	var canal := MeshInstance3D.new()
 	canal.name = "TaiyuanMistyCanal"
@@ -223,6 +293,55 @@ func _build_environment_and_diorama() -> void:
 	_build_north_ghost_gate()
 
 
+func apply_act_atmosphere(act_id: String) -> void:
+	## Act-aware atmosphere modulation keeping Gurney desaturated ink-slate gamut
+	## (adjustment_saturation = 0.68, glow_hdr_threshold = 1.08) across all 6 Acts.
+	if _world_env == null or _world_env.environment == null or _moon_light == null:
+		return
+	var env := _world_env.environment
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.68
+	env.glow_hdr_threshold = 1.08
+
+	match act_id:
+		"act1_morning_encounter":
+			# Soft misty pale dawn
+			_moon_light.light_color = Color(0.84, 0.86, 0.90)
+			_moon_light.light_energy = 0.86
+			env.background_color = Color(0.11, 0.13, 0.17)
+			env.ambient_light_color = Color(0.35, 0.38, 0.42)
+			env.ambient_light_energy = 0.54
+			env.fog_light_color = Color(0.24, 0.27, 0.32)
+			env.fog_density = 0.013
+		"act3_seek_whisk_midnight_terror":
+			# Tense midnight terror
+			_moon_light.light_color = Color(0.64, 0.70, 0.82)
+			_moon_light.light_energy = 0.62
+			env.background_color = Color(0.05, 0.07, 0.11)
+			env.ambient_light_color = Color(0.22, 0.25, 0.32)
+			env.ambient_light_energy = 0.40
+			env.fog_light_color = Color(0.12, 0.15, 0.21)
+			env.fog_density = 0.019
+		"act6_heart_restoration_epilogue", "postgame_free_roam":
+			# Warm dawn clearing
+			_moon_light.light_color = Color(0.94, 0.88, 0.78)
+			_moon_light.light_energy = 0.92
+			env.background_color = Color(0.14, 0.13, 0.14)
+			env.ambient_light_color = Color(0.40, 0.38, 0.35)
+			env.ambient_light_energy = 0.56
+			env.fog_light_color = Color(0.26, 0.24, 0.22)
+			env.fog_density = 0.012
+		_:
+			# Act 2, Act 4, Act 5 — Rainy gothic dusk
+			_moon_light.light_color = Color(0.76, 0.80, 0.86)
+			_moon_light.light_energy = 0.78
+			env.background_color = Color(0.08, 0.09, 0.11)
+			env.ambient_light_color = Color(0.30, 0.32, 0.36)
+			env.ambient_light_energy = 0.48
+			env.fog_light_color = Color(0.18, 0.20, 0.24)
+			env.fog_density = 0.017 if act_id == "act5_beggar_trial" else 0.015
+
+
 func _collect_roof_meshes(pavilion: Node) -> void:
 	var roof_node := pavilion.find_child("Roof", true, false)
 	if roof_node == null:
@@ -283,7 +402,7 @@ func _build_lantern_post(pos: Vector3, glow_color: Color) -> Node3D:
 	lan_mat.emission_energy_multiplier = 2.15
 	lan_mat.roughness = 0.96
 	lan_mat.metallic = 0.0
-	lan_mat.metallic_specular = 0.0
+	lan_mat.metallic_specular = 0.02
 	lan_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
 	var pole := MeshInstance3D.new()
@@ -449,86 +568,290 @@ func _make_nameplate_3d(text_str: String, color: Color = Color(0.98, 0.90, 0.64)
 	lbl.outline_size = 8
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = false
-	lbl.position = Vector3(0.0, 2.78, 0.0)
+	lbl.position = Vector3(0.0, 2.62, 0.0)
 	return lbl
 
 
-func _build_npcs_and_party() -> void:
-	# 1. Watchman Zhao by the stone bridge
-	_npc_zhao = HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/watchman_zhao_frames.tres", HERO_PIXEL_SIZE)
+func _build_persistent_npcs() -> void:
+	# 1. Watchman Zhao by the stone bridge (uniform 2.15m world height)
+	_npc_zhao = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/watchman_zhao_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
 	_npc_zhao.name = "WatchmanZhao"
 	_npc_zhao.position = WATCHMAN_POS
 	_npc_zhao.add_child(_make_nameplate_3d("更夫赵伯", Color(0.86, 0.92, 0.98)))
 	add_child(_npc_zhao)
 
-	# 2. Apothecary Zhou by the lantern porch
-	_npc_zhou = HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/apothecary_zhou_frames.tres", HERO_PIXEL_SIZE)
+	# 2. Apothecary Zhou by the lantern porch (uniform 2.15m world height)
+	_npc_zhou = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/apothecary_zhou_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
 	_npc_zhou.name = "ApothecaryZhou"
 	_npc_zhou.position = APOTHECARY_POS
 	_npc_zhou.add_child(_make_nameplate_3d("济世堂周掌柜", Color(1.0, 0.84, 0.46)))
 	add_child(_npc_zhou)
 
-	# 3. 4 Animated Ming-Qing Heroes in wide uncluttered heroic courtyard line (zero parapet clipping!)
-	var sil_shader := ResourceLoader.load("res://shaders/occluded_silhouette.gdshader") as Shader
-	var start_positions := [
-		Vector3(1.55, 0.0, 3.05),
-		Vector3(-0.05, 0.0, 3.55),
-		Vector3(-1.65, 0.0, 3.85),
-		Vector3(-3.25, 0.0, 4.05),
-	]
-	for i in range(HERO_IDS.size()):
-		var hid := HERO_IDS[i]
-		var holder := Node3D.new()
-		holder.name = "Hero_%s" % hid
-		holder.position = start_positions[i]
-		add_child(holder)
 
-		var actor := HD2DAnimatedActor.create_from_frames(
-			"res://assets/sprites/animated/%s_frames.tres" % hid,
-			HERO_PIXEL_SIZE
-		)
-		actor.name = "Sprite"
-		holder.add_child(actor)
+func _build_story_npcs() -> void:
+	# Act 1 — Crimson Painted Beauty waiting in the misty West Lane
+	_npc_beauty = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/painted_beauty_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
+	_npc_beauty.name = "StoryPaintedBeauty"
+	_npc_beauty.position = BEAUTY_NPC_POS
+	_npc_beauty.set_facing_dir8("se", "idle", true)
+	_npc_beauty.add_child(_make_nameplate_3d("红衣孤女", Color(0.98, 0.48, 0.44)))
+	_npc_beauty.visible = false
+	add_child(_npc_beauty)
 
-		# Golden occluded silhouette overlay (uses hero static portrait/sprite for exact 0..1 UV edge rim)
-		var sil_mat: ShaderMaterial = null
-		var sil_quad: MeshInstance3D = null
-		if sil_shader != null:
-			var sp_tex := HD2DSceneHelpers.load_pixel_texture("res://assets/sprites/party/hero_%s.png" % hid)
-			if sp_tex != null:
-				sil_mat = ShaderMaterial.new()
-				sil_mat.shader = sil_shader
-				sil_mat.set_shader_parameter("sprite_tex", sp_tex)
-				sil_mat.set_shader_parameter("rim_color", Color(0.98, 0.76, 0.30, 0.78))
-				sil_mat.set_shader_parameter("rim_strength", 0.0)
-				sil_quad = MeshInstance3D.new()
-				var qm := QuadMesh.new()
-				qm.size = Vector2(1.75, 2.35)
-				sil_quad.mesh = qm
-				sil_quad.material_override = sil_mat
-				sil_quad.position = Vector3(0.0, 1.18, 0.0)
-				sil_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				holder.add_child(sil_quad)
+	# Act 2 — Iron-Crown Daoist warning Wang Sheng in the market plaza
+	_npc_daoist = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/iron_daoist_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
+	_npc_daoist.name = "StoryIronDaoist"
+	_npc_daoist.position = DAOIST_NPC_POS
+	_npc_daoist.set_facing_dir8("e", "idle", true)
+	_npc_daoist.add_child(_make_nameplate_3d("铁冠道人", Color(0.96, 0.84, 0.48)))
+	_npc_daoist.visible = false
+	add_child(_npc_daoist)
 
-		_heroes.append({
-			"id": hid,
-			"holder": holder,
-			"actor": actor,
-			"sil_mat": sil_mat,
-			"sil_quad": sil_quad,
-			"rim_strength": 0.0,
-		})
+	# Act 5 — Mad Beggar in the rainy market square
+	_npc_beggar = HD2DAnimatedActor.create_from_frames(
+		"res://assets/sprites/animated/mad_beggar_frames.tres",
+		HERO_PIXEL_SIZE,
+		HERO_WORLD_HEIGHT
+	)
+	_npc_beggar.name = "StoryMadBeggar"
+	_npc_beggar.position = BEGGAR_NPC_POS
+	_npc_beggar.set_facing_dir8("se", "idle", true)
+	_npc_beggar.add_child(_make_nameplate_3d("市井奇丐", Color(0.56, 0.92, 0.78)))
+	_npc_beggar.visible = false
+	add_child(_npc_beggar)
 
-	# Initialize breadcrumb trail along the uncluttered horizontal courtyard line
+
+func _get_active_party_specs() -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	var gs := _get_gs()
+	if gs != null and "party" in gs:
+		var party_val: Variant = gs.get("party")
+		if typeof(party_val) == TYPE_ARRAY:
+			for entry in (party_val as Array):
+				if typeof(entry) == TYPE_DICTIONARY:
+					var d := entry as Dictionary
+					var hid := str(d.get("id", ""))
+					if hid.is_empty():
+						continue
+					var fpath := str(d.get("frames", "res://assets/sprites/animated/%s_frames.tres" % hid))
+					specs.append({"id": hid, "frames": fpath})
+	if specs.is_empty():
+		specs.append({"id": "wang_sheng", "frames": "res://assets/sprites/animated/wang_sheng_frames.tres"})
+	return specs
+
+
+func _default_party_positions(count: int) -> Array[Vector3]:
+	match count:
+		1:
+			return [Vector3(1.10, 0.0, 3.25)]
+		2:
+			return [
+				Vector3(1.15, 0.0, 3.25),
+				Vector3(-0.45, 0.0, 3.55),
+			]
+		_:
+			return [
+				Vector3(1.55, 0.0, 3.20),
+				Vector3(-0.05, 0.0, 3.45),
+				Vector3(-1.65, 0.0, 3.65),
+				Vector3(-3.25, 0.0, 3.80),
+			]
+
+
+func _create_hero_entry(hid: String, frames_path: String, spawn_pos: Vector3) -> Dictionary:
+	var holder := Node3D.new()
+	holder.name = "Hero_%s" % hid
+	holder.position = spawn_pos
+	add_child(holder)
+
+	var actor := HD2DAnimatedActor.create_from_frames(frames_path, HERO_PIXEL_SIZE, HERO_WORLD_HEIGHT)
+	actor.name = "Sprite"
+	actor.set_facing_dir8("s", "idle", true)
+	actor.enable_occluded_silhouette(Color(1.0, 0.82, 0.34, 0.94), 2.0)
+	holder.add_child(actor)
+
+	return {
+		"id": hid,
+		"holder": holder,
+		"actor": actor,
+	}
+
+
+func rebuild_active_party(preserve_pos: bool = false) -> void:
+	## Dynamically spawns active heroes from GameState.party (1, 2, or 4) plus optional
+	## GameState.escort_npc_id trailing companion with true 8-direction locomotion.
+	var saved_leader_pos := Vector3(1.10, 0.0, 3.25)
+	var saved_dir8 := "s"
+	if preserve_pos and not _heroes.is_empty():
+		var old_holder: Node3D = _heroes[0]["holder"]
+		var old_actor: HD2DAnimatedActor = _heroes[0]["actor"]
+		if is_instance_valid(old_holder):
+			saved_leader_pos = old_holder.position
+		if is_instance_valid(old_actor):
+			saved_dir8 = old_actor.current_dir8
+
+	# Clean up previous hero nodes
+	for h in _heroes:
+		var old_h: Node3D = h["holder"]
+		if is_instance_valid(old_h):
+			old_h.queue_free()
+	_heroes.clear()
+
+	# Clean up previous escort NPC node
+	if is_instance_valid(_escort_holder):
+		_escort_holder.queue_free()
+	_escort_holder = null
+	_escort_actor = null
+	_escort_id = ""
+
+	var specs := _get_active_party_specs()
+	var default_positions := _default_party_positions(specs.size())
+	var active_ids: Array[String] = []
+
+	for i in range(specs.size()):
+		var hid: String = str(specs[i]["id"])
+		var fpath: String = str(specs[i]["frames"])
+		active_ids.append(hid)
+		var pos: Vector3
+		if preserve_pos:
+			pos = saved_leader_pos + Vector3(-float(i) * FOLLOW_STAGGER_M, 0.0, float(i) * 0.25)
+		else:
+			pos = default_positions[mini(i, default_positions.size() - 1)]
+		var entry := _create_hero_entry(hid, fpath, pos)
+		var actor: HD2DAnimatedActor = entry["actor"]
+		if preserve_pos:
+			actor.set_facing_dir8(saved_dir8, "idle", true)
+		_heroes.append(entry)
+
+	# Initialize breadcrumb trail behind the leader
+	var lead_pos: Vector3 = (_heroes[0]["holder"] as Node3D).position
 	_trail_points.clear()
-	for k in range(36):
-		_trail_points.append(Vector3(1.55 - float(k) * 0.16, 0.0, 3.05 + float(k) * 0.032))
+	for k in range(42):
+		_trail_points.append(Vector3(lead_pos.x - float(k) * 0.16, lead_pos.y, lead_pos.z + float(k) * 0.032))
+
+	# Spawn dynamic non-combat escort NPC (e.g. "painted_beauty" in Act 1 at 1.45m lag)
+	var escort_req := _get_escort_npc_id()
+	if not escort_req.is_empty() and not (escort_req in active_ids):
+		_escort_id = escort_req
+		_escort_holder = Node3D.new()
+		_escort_holder.name = "EscortNPC_%s" % _escort_id
+		var escort_dist := FOLLOW_STAGGER_M * float(maxi(0, _heroes.size() - 1)) + ESCORT_LAG_M
+		_escort_holder.position = _sample_trail_at_distance(escort_dist)
+		add_child(_escort_holder)
+
+		_escort_actor = HD2DAnimatedActor.create_from_frames(
+			"res://assets/sprites/animated/%s_frames.tres" % _escort_id,
+			HERO_PIXEL_SIZE,
+			HERO_WORLD_HEIGHT
+		)
+		_escort_actor.name = "EscortSprite"
+		_escort_actor.set_facing_dir8(saved_dir8 if preserve_pos else "e", "idle", true)
+		_escort_actor.enable_occluded_silhouette(Color(1.0, 0.82, 0.34, 0.94), 2.0)
+		if _escort_id == "painted_beauty":
+			_escort_actor.add_child(_make_nameplate_3d("红衣孤女", Color(0.98, 0.50, 0.44)))
+		_escort_holder.add_child(_escort_actor)
+
+	# Re-bind camera rig target to new active leader
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
+
+
+func refresh_act_staging() -> void:
+	## Synchronizes act-aware world NPCs, atmosphere, and zone headers for Acts 1-6 & Post-Game.
+	var act_id := _get_story_act()
+	var escort_id := _get_escort_npc_id()
+	apply_act_atmosphere(act_id)
+
+	if is_instance_valid(_npc_beauty):
+		var show_beauty := (
+			act_id == "act1_morning_encounter"
+			and escort_id != "painted_beauty"
+			and not _has_story_flag("act1_study_hidden")
+		)
+		_npc_beauty.visible = show_beauty
+		if show_beauty:
+			_npc_beauty.position = BEAUTY_NPC_POS
+			_npc_beauty.set_facing_dir8("se", "idle", false)
+
+	if is_instance_valid(_npc_daoist):
+		var show_daoist := (
+			act_id == "act2_market_warning_and_peek"
+			and not _has_story_flag("daoist_warned_wang")
+		)
+		_npc_daoist.visible = show_daoist
+		if show_daoist:
+			_npc_daoist.position = DAOIST_NPC_POS
+			_npc_daoist.set_facing_dir8("e", "idle", false)
+
+	if is_instance_valid(_npc_beggar):
+		var show_beggar := (
+			act_id == "act5_beggar_trial"
+			and not _has_story_flag("swallowed_phlegm_pill")
+		)
+		_npc_beggar.visible = show_beggar
+		if show_beggar:
+			_npc_beggar.position = BEGGAR_NPC_POS
+			_npc_beggar.set_facing_dir8("se", "idle", false)
+
+	_update_zone_plate_for_act(act_id)
+	_update_interact_prompt()
+
+
+func _update_zone_plate_for_act(act_id: String) -> void:
+	match act_id:
+		"act1_morning_encounter":
+			_zone_title_lbl.text = _t("◆ 第一幕 · 太原早行·城西遇姝", "◆ Act I · Taiyuan Misty Dawn")
+			if _get_escort_npc_id() == "painted_beauty":
+				_zone_sub_lbl.text = _t("薄雾晨光 · 引导红衣孤女赴书斋密室暂避", "Pale Dawn Mist · Escort the Maiden to the Study")
+			else:
+				_zone_sub_lbl.text = _t("薄雾晨光 · 西巷似乎有红衣女子抱襆独行", "Pale Dawn Mist · A Crimson Maiden Weeps in West Lane")
+		"act2_market_warning_and_peek":
+			_zone_title_lbl.text = _t("◆ 第二幕 · 暮市遇道·窗纸窥皮", "◆ Act II · Market Warning & Lattice Peek")
+			_zone_sub_lbl.text = _t("雨夜灯火 · 听铁冠道人示警，往书斋窗下窥探", "Rainy Dusk · Heed the Daoist & Peek Into the Study")
+		"act3_seek_whisk_midnight_terror":
+			_zone_title_lbl.text = _t("◆ 第三幕 · 荒郊求拂·一更剜心", "◆ Act III · Exorcism Whisk & Midnight Watch")
+			if _has_story_flag("whisk_talisman"):
+				_zone_sub_lbl.text = _t("子夜阴风 · 速至书斋寝门悬镇邪拂尘夜宿", "Tense Midnight · Hang the Exorcism Whisk on Study Door")
+			else:
+				_zone_sub_lbl.text = _t("子夜阴风 · 急赴北门荒郊破庙古道寻铁冠道人", "Tense Midnight · Flee North to Find Iron-Crown Daoist")
+		"act4_chen_seeks_daoist_exorcism":
+			_zone_title_lbl.text = _t("◆ 第四幕 · 陈氏独行·冒雨寻道", "◆ Act IV · Lady Chen Seeks the Daoist")
+			_zone_sub_lbl.text = _t("凄雨夜巷 · 速赴北门荒郊破庙古道泣请铁冠道人", "Rainy Night · Rush North to Temple Road for the Daoist")
+		"act5_beggar_trial":
+			_zone_title_lbl.text = _t("◆ 第五幕 · 雨市乞药·疯丐试心", "◆ Act V · Rainy Market & The Mad Beggar")
+			_zone_sub_lbl.text = _t("大雨倾盆 · 寻访太原雨市中的市井奇丐求还心之药", "Heavy Rain · Seek the Mad Beggar in Taiyuan Market")
+		"act6_heart_restoration_epilogue":
+			_zone_title_lbl.text = _t("◆ 第六幕 · 敛尸还心·天明复生", "◆ Act VI · Heart Restoration & Dawn Clearing")
+			_zone_sub_lbl.text = _t("晓雾初散 · 速回书斋抱尸敛心，裂帛急束", "Warm Dawn Clearing · Return to Study to Restore Wang Sheng")
+		"postgame_free_roam":
+			_zone_title_lbl.text = _t("◆ 太原晨市 · 四杰重聚自由漫游", "◆ Taiyuan Dawn · Four-Hero Reunion Free Roam")
+			_zone_sub_lbl.text = _t("晓日清朗 · 济世堂备药、北门古道与旧影重游", "Clear Dawn · Explore Taiyuan Market & Temple Road")
+		_:
+			_zone_title_lbl.text = _t("◆ 太原暮市 · 王生书斋外院", "◆ Taiyuan Dusk Market · Wang's Courtyard")
+			_zone_sub_lbl.text = _t("雨夜灯火 · 往北可赴荒郊破庙古道", "Rainy Lantern Dusk · North Gate leads to Desolate Temple Road")
 
 
 func _setup_camera() -> void:
 	_camera_rig = HD2DCameraRig.new()
 	_camera_rig.name = "MarketCameraRig"
-	_camera_rig.target = _heroes[0]["holder"] as Node3D
+	if not _heroes.is_empty():
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
 	_camera_rig.pitch_degrees = -29.0
 	_camera_rig.default_fov = 24.5
 	_camera_rig.distance = 23.5
@@ -563,8 +886,8 @@ func _build_hud_and_dialogue_ui() -> void:
 	_zone_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_zone_panel.offset_left = 28
 	_zone_panel.offset_top = 20
-	_zone_panel.offset_right = 400
-	_zone_panel.offset_bottom = 82
+	_zone_panel.offset_right = 450
+	_zone_panel.offset_bottom = 84
 	var zv := VBoxContainer.new()
 	zv.add_theme_constant_override("separation", 2)
 	_zone_title_lbl.add_theme_font_size_override("font_size", 21)
@@ -582,8 +905,8 @@ func _build_hud_and_dialogue_ui() -> void:
 	_prompt_panel.anchor_right = 0.5
 	_prompt_panel.anchor_top = 1.0
 	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -280
-	_prompt_panel.offset_right = 280
+	_prompt_panel.offset_left = -310
+	_prompt_panel.offset_right = 310
 	_prompt_panel.offset_top = -126
 	_prompt_panel.offset_bottom = -70
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -635,11 +958,10 @@ func set_exploration_hud_visible(vis: bool) -> void:
 
 
 func refresh_ui() -> void:
-	_zone_title_lbl.text = _t("◆ 太原暮市 · 王生书斋外院", "◆ Taiyuan Dusk Market · Wang's Courtyard")
-	_zone_sub_lbl.text = _t("雨夜灯火 · 往北可赴荒郊破庙古道", "Rainy Lantern Dusk · North Gate leads to Desolate Temple Road")
+	_update_zone_plate_for_act(_get_story_act())
 	_controls_lbl.text = _t(
-		"WASD 移动   ·   E 交互/窥窗/药铺   ·   Tab 队伍   ·   F3 赴破庙古道   ·   F2 直入书斋决战",
-		"WASD Move   ·   E Interact/Peek/Shop   ·   Tab Party   ·   F3 Temple Road   ·   F2 Boss Battle"
+		"WASD 八向移动   ·   E 交互/剧情/药铺   ·   Tab 队伍   ·   F3 赴破庙古道   ·   F2 直入南院决战",
+		"WASD 8-Dir Move   ·   E Interact/Story/Shop   ·   Tab Party   ·   F3 Temple Road   ·   F2 Boss Battle"
 	)
 	_refresh_quest_banner()
 	_update_interact_prompt()
@@ -649,7 +971,7 @@ func _refresh_quest_banner() -> void:
 	if not is_instance_valid(_dialogue_ui) or not _hud_visible:
 		return
 	var step_txt := _t("◆ 主线：探访太原暮市，轻舐书斋窗纸窥探真相", "◆ Quest: Investigate Taiyuan Market and peek through the study window")
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null and "quest_step" in gs:
 		var q := RPGData.get_quest_banner_text(str(gs.get("quest_step")), str(gs.get("locale")), bool(gs.get("boss_defeated")))
 		if not q.is_empty():
@@ -663,7 +985,7 @@ func _show_toast(msg: String) -> void:
 
 
 func _on_shop_rest_requested(cost: int) -> void:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null:
 		if gs.has_method("rest_at_inn"):
 			gs.call("rest_at_inn", cost)
@@ -686,7 +1008,7 @@ func _on_shop_rest_requested(cost: int) -> void:
 
 
 func _on_shop_item_purchased(item_id: String, cost: int) -> void:
-	var gs: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+	var gs := _get_gs()
 	if gs != null:
 		if gs.has_method("buy_item"):
 			gs.call("buy_item", item_id, cost)
@@ -705,15 +1027,12 @@ func _on_shop_item_purchased(item_id: String, cost: int) -> void:
 
 
 func _detect_surface(pos: Vector3) -> String:
-	# Bridge wooden/timber deck & study porch
 	if absf(pos.x + 3.0) < 2.2 and absf(pos.z - 0.8) < 1.55:
 		return "wood"
 	if pos.x > 2.2 and pos.x < 7.4 and pos.z > -5.5 and pos.z < -0.3:
 		return "wood"
-	# Canal embankment splash
 	if absf(pos.x + 3.0) < 2.8:
 		return "water"
-	# Outer grass flanks
 	if absf(pos.x) > 7.4:
 		return "grass"
 	return "stone"
@@ -721,6 +1040,23 @@ func _detect_surface(pos: Vector3) -> String:
 
 func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
 	var p := Vector3(clampf(candidate.x, -7.8, 7.6), 0.0, clampf(candidate.z, -7.4, 6.8))
+
+	# Keep slight separation around visible NPCs first
+	var npc_obstacles: Array[Vector3] = [WATCHMAN_POS, APOTHECARY_POS]
+	if is_instance_valid(_npc_beauty) and _npc_beauty.visible:
+		npc_obstacles.append(_npc_beauty.position)
+	if is_instance_valid(_npc_daoist) and _npc_daoist.visible:
+		npc_obstacles.append(_npc_daoist.position)
+	if is_instance_valid(_npc_beggar) and _npc_beggar.visible:
+		npc_obstacles.append(_npc_beggar.position)
+
+	for npc_pos in npc_obstacles:
+		var diff := Vector2(p.x - npc_pos.x, p.z - npc_pos.z)
+		var dist := diff.length()
+		if dist < 0.78 and dist > 0.001:
+			var push := diff.normalized() * 0.78
+			p.x = npc_pos.x + push.x
+			p.z = npc_pos.z + push.y
 
 	# Canal water barrier except across the Stone Bridge deck (z in [-0.45, 2.05])
 	var in_canal_x := (p.x > -4.85 and p.x < -1.15)
@@ -742,15 +1078,6 @@ func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
 	if p.x > 1.9 and p.x < 7.8 and p.z < -4.6:
 		p.z = -4.6
 
-	# Keep slight separation around NPCs
-	for npc_pos in [WATCHMAN_POS, APOTHECARY_POS]:
-		var diff := Vector2(p.x - npc_pos.x, p.z - npc_pos.z)
-		var dist := diff.length()
-		if dist < 0.85 and dist > 0.001:
-			var push := diff.normalized() * 0.85
-			p.x = npc_pos.x + push.x
-			p.z = npc_pos.z + push.y
-
 	# Slight bridge arch lift
 	if absf(p.x + 3.0) < 2.1 and on_bridge_z:
 		var u := 1.0 - clampf(absf(p.x + 3.0) / 2.1, 0.0, 1.0)
@@ -763,30 +1090,29 @@ func _clamp_walkable_position(candidate: Vector3, prev_pos: Vector3) -> Vector3:
 	return p
 
 
-func _is_hero_occluded(world_pos: Vector3) -> bool:
-	# Behind Study Pavilion front/side walls or behind Watchtower
-	if world_pos.x > 1.8 and world_pos.x < 7.6 and world_pos.z < -1.5 and world_pos.z > -5.8 and not _roof_dissolved:
-		return true
-	if world_pos.x < -3.8 and world_pos.z < -2.4:
-		return true
-	return false
-
-
 func _update_interact_prompt() -> void:
 	if _heroes.is_empty():
 		return
 	var leader_pos: Vector3 = (_heroes[0]["holder"] as Node3D).position
+	var act_id := _get_story_act()
 	var best_id := ""
 	var best_dist := 999.0
 
-	var checks := [
-		["window_peek", WINDOW_PEEK_POS, 2.05],
+	var checks: Array = [
+		["study_point", WINDOW_PEEK_POS, 2.15],
 		["watchman_zhao", WATCHMAN_POS, 2.15],
 		["apothecary_zhou", APOTHECARY_POS, 2.25],
-		["north_gate", _portal_pos, 2.30],
+		["north_gate", _portal_pos, 2.35],
 	]
+	if is_instance_valid(_npc_beauty) and _npc_beauty.visible:
+		checks.append(["story_beauty", _npc_beauty.position, 2.25])
+	if is_instance_valid(_npc_daoist) and _npc_daoist.visible:
+		checks.append(["story_daoist", _npc_daoist.position, 2.25])
+	if is_instance_valid(_npc_beggar) and _npc_beggar.visible:
+		checks.append(["story_beggar", _npc_beggar.position, 2.30])
+
 	for chk in checks:
-		var cid: String = chk[0]
+		var cid: String = str(chk[0])
 		var cpos: Vector3 = chk[1]
 		var rad: float = float(chk[2])
 		var d := Vector2(leader_pos.x - cpos.x, leader_pos.z - cpos.z).length()
@@ -801,31 +1127,111 @@ func _update_interact_prompt() -> void:
 
 	_prompt_panel.visible = true
 	match best_id:
-		"window_peek":
-			_prompt_lbl.text = _t("[E] 轻舐窗纸 · 窥探书斋", "[E] Wet Paper Lattice · Peek Into Study")
+		"story_beauty":
+			_prompt_lbl.text = _t("[E] 询问红衣孤女", "[E] Speak with the Crimson Maiden")
+		"story_daoist":
+			_prompt_lbl.text = _t("[E] 听取铁冠道人示警", "[E] Hear Iron-Crown Daoist's Warning")
+		"story_beggar":
+			_prompt_lbl.text = _t("[E] 膝行泣求市井奇丐", "[E] Kneel & Implore the Mad Beggar")
+		"study_point":
+			match act_id:
+				"act1_morning_encounter":
+					if _get_escort_npc_id() == "painted_beauty":
+						_prompt_lbl.text = _t("[E] 导红衣孤女入书斋密室", "[E] Shelter Crimson Maiden in Study")
+					else:
+						_prompt_lbl.text = _t("[E] 王生书斋外院 · 先赴西巷查看", "[E] Wang's Study · Check West Lane First")
+				"act2_market_warning_and_peek":
+					_prompt_lbl.text = _t("[E] 轻舐窗纸 · 窥探书斋", "[E] Wet Paper Lattice · Peek Into Study")
+				"act3_seek_whisk_midnight_terror":
+					if _has_story_flag("whisk_talisman"):
+						_prompt_lbl.text = _t("[E] 悬镇邪拂尘于寝门 · 夜宿", "[E] Hang Exorcism Whisk on Door · Rest")
+					else:
+						_prompt_lbl.text = _t("[E] 书斋妖气森然 · 急赴北门寻道人", "[E] Demonic Aura · Flee North to Daoist")
+				"act4_chen_seeks_daoist_exorcism":
+					_prompt_lbl.text = _t("[E] 夫君遇害之处 · 速赴北门请道人", "[E] Study of Tragedy · Rush North for Daoist")
+				"act6_heart_restoration_epilogue":
+					_prompt_lbl.text = _t("[E] 抱尸敛心 · 裂帛急束", "[E] Embrace Corpse · Restore Heart & Bind")
+				_:
+					_prompt_lbl.text = _t("[E] 轻舐窗纸 · 窥探书斋", "[E] Wet Paper Lattice · Peek Into Study")
 		"watchman_zhao":
 			_prompt_lbl.text = _t("[E] 询问更夫赵伯", "[E] Speak with Watchman Zhao")
 		"apothecary_zhou":
 			_prompt_lbl.text = _t("[E] 济世堂周掌柜 · 歇息(30文)与药铺", "[E] Apothecary Zhou · Rest (30) & Shop")
 		"north_gate":
-			_prompt_lbl.text = _t("[E] 踏上荒郊破庙古道", "[E] Enter Desolate Temple Road")
+			if act_id == "act4_chen_seeks_daoist_exorcism":
+				_prompt_lbl.text = _t("[E] 冒雨赴荒郊破庙古道 · 寻铁冠道人", "[E] Rush to Desolate Road · Summon Daoist")
+			else:
+				_prompt_lbl.text = _t("[E] 踏上荒郊破庙古道", "[E] Enter Desolate Temple Road")
+
+
+func _face_pair_toward_each_other(npc_actor: HD2DAnimatedActor) -> void:
+	if _heroes.is_empty() or not is_instance_valid(npc_actor):
+		return
+	var leader_holder: Node3D = _heroes[0]["holder"]
+	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
+	var to_npc := Vector2(npc_actor.position.x - leader_holder.position.x, npc_actor.position.z - leader_holder.position.z)
+	if to_npc.length_squared() > 0.0004:
+		leader_actor.set_facing_dir8(HD2DAnimatedActor.vector_to_dir8(to_npc), "idle", false)
+		npc_actor.update_locomotion(-to_npc, false)
 
 
 func _trigger_interaction() -> void:
 	if _active_interactable.is_empty():
 		return
+	var act_id := _get_story_act()
 	match _active_interactable:
-		"window_peek":
-			_update_roof_dissolve(true)
-			var gs_w: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
-			if gs_w != null and "quest_step" in gs_w and str(gs_w.get("quest_step")) in ["investigate_market", "peek_study_window"]:
-				gs_w.set("quest_step", "clear_desolate_road")
-				_refresh_quest_banner()
+		"story_beauty":
+			_face_pair_toward_each_other(_npc_beauty)
 			if AudioSynth != null:
 				AudioSynth.play_ui_tick()
-			window_peek_triggered.emit()
+			beauty_encounter_triggered.emit()
+		"story_daoist":
+			_face_pair_toward_each_other(_npc_daoist)
+			if AudioSynth != null:
+				AudioSynth.play_ui_tick()
+			daoist_warning_triggered.emit()
+		"story_beggar":
+			_face_pair_toward_each_other(_npc_beggar)
+			if AudioSynth != null:
+				AudioSynth.play_ui_tick()
+			beggar_trial_triggered.emit()
+		"study_point":
+			match act_id:
+				"act1_morning_encounter":
+					if _get_escort_npc_id() == "painted_beauty":
+						_update_roof_dissolve(true)
+						if AudioSynth != null:
+							AudioSynth.play_ui_tick()
+						beauty_encounter_triggered.emit()
+					else:
+						_show_toast(_t("◆ 城西巷口似有红衣女子抱襆哭泣，不妨先上前探问。", "◆ A weeping crimson maiden stands in West Lane — speak with her first."))
+				"act3_seek_whisk_midnight_terror":
+					if _has_story_flag("whisk_talisman"):
+						_update_roof_dissolve(true)
+						if AudioSynth != null:
+							AudioSynth.play_ui_tick()
+						midnight_terror_triggered.emit()
+					else:
+						_show_toast(_t("◆ 外斋妖鬼未除！速过北门赴荒郊破庙古道向铁冠道人求拂尘。", "◆ The demon lurks inside! Flee north to Desolate Road to seek the Daoist's whisk."))
+				"act4_chen_seeks_daoist_exorcism":
+					_show_toast(_t("◆ 夫君遇害于此……速赴北门荒郊破庙古道请铁冠道人前来伏妖！", "◆ Rush north to Desolate Temple Road to summon the Iron-Crown Daoist!"))
+				"act6_heart_restoration_epilogue":
+					_update_roof_dissolve(true)
+					if AudioSynth != null:
+						AudioSynth.play_boost_chime(2)
+					heart_restoration_triggered.emit()
+				_:
+					_update_roof_dissolve(true)
+					var gs_w := _get_gs()
+					if gs_w != null and "quest_step" in gs_w and str(gs_w.get("quest_step")) in ["investigate_market", "peek_study_window", "scale_wall_peek"]:
+						gs_w.set("quest_step", "seek_daoist_road")
+						_refresh_quest_banner()
+					if AudioSynth != null:
+						AudioSynth.play_ui_tick()
+					window_peek_triggered.emit()
 		"watchman_zhao":
-			var gs_z: Node = get_node_or_null("/root/GameState") if is_inside_tree() else null
+			_face_pair_toward_each_other(_npc_zhao)
+			var gs_z := _get_gs()
 			if gs_z != null and "quest_step" in gs_z and str(gs_z.get("quest_step")) == "investigate_market":
 				gs_z.set("quest_step", "peek_study_window")
 				_refresh_quest_banner()
@@ -833,12 +1239,13 @@ func _trigger_interaction() -> void:
 			_dialogue_ui.open_dialogue(
 				str(zhao.get("name_zh", "更夫 · 老赵")),
 				str(zhao.get("name_en", "Night Watchman Zhao")),
-				zhao.get("lines_zh", ["三更雨紧，书斋窗纸透出的红光邪门得很，千万带着道长与夫人去窗外瞧个明白！"]),
-				zhao.get("lines_en", ["Heavy rain at the third watch... The candle glow behind your study lattice looks unnatural. Take the Daoist and your wife when you look inside!"]),
+				zhao.get("lines_zh", ["梆——方才提灯路过外斋墙外，瞥见窗内红衣女子灯下竟半点人影也无！"]),
+				zhao.get("lines_en", ["Clang! Passing your study with my lantern, I saw that crimson woman cast no shadow beneath the light!"]),
 				false,
 				"watchman_zhao"
 			)
 		"apothecary_zhou":
+			_face_pair_toward_each_other(_npc_zhou)
 			var zhou := RPGData.get_npc("apothecary_zhou")
 			_dialogue_ui.open_dialogue(
 				str(zhou.get("name_zh", "济世堂 · 周掌柜")),
@@ -855,43 +1262,193 @@ func _trigger_interaction() -> void:
 
 
 func setup_capture_pose() -> void:
-	var pose_positions := [
-		Vector3(1.55, 0.0, 3.05),
-		Vector3(-0.05, 0.0, 3.55),
-		Vector3(-1.65, 0.0, 3.85),
-		Vector3(-3.25, 0.0, 4.05),
-	]
+	## Deterministic uncluttered showcase pose respecting current GameState.party size (1, 2, or 4).
+	_capture_frozen = true
+	rebuild_active_party(false)
+	refresh_act_staging()
+
+	var pose_positions: Array[Vector3]
+	var pose_dirs: Array[String]
+	if _heroes.size() <= 1:
+		pose_positions = [Vector3(0.45, 0.0, 3.30)]
+		pose_dirs = ["se"]
+	elif _heroes.size() == 2:
+		pose_positions = [Vector3(1.15, 0.0, 3.25), Vector3(-0.65, 0.0, 3.55)]
+		pose_dirs = ["sw", "se"]
+	else:
+		pose_positions = [
+			Vector3(1.55, 0.0, 3.20),
+			Vector3(-0.05, 0.0, 3.45),
+			Vector3(-1.65, 0.0, 3.65),
+			Vector3(-3.25, 0.0, 3.80),
+		]
+		pose_dirs = ["s", "se", "se", "e"]
+
 	for i in range(mini(_heroes.size(), pose_positions.size())):
 		var holder: Node3D = _heroes[i]["holder"]
 		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
+		holder.visible = true
 		holder.position = pose_positions[i]
-		actor.flip_h = false
-		actor.play_state("idle")
-	_trail_points.clear()
-	for k in range(36):
-		_trail_points.append(Vector3(1.55 - float(k) * 0.16, 0.0, 3.05 + float(k) * 0.032))
-	_update_roof_dissolve(false)
-	if is_instance_valid(_camera_rig):
+		actor.set_facing_dir8(pose_dirs[i], "idle", true)
+
+	if is_instance_valid(_escort_holder) and is_instance_valid(_escort_actor):
+		_escort_holder.visible = true
+		_escort_holder.position = Vector3(-0.95, 0.0, 3.45)
+		_escort_actor.set_facing_dir8("e", "idle", true)
+
+	_set_roof_dissolve_alpha(0.0)
+	_roof_dissolved = false
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.clear_focus_rack()
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
+		_camera_rig.snap_to_target()
+	_update_interact_prompt()
+
+
+func setup_act1_solo_capture_pose() -> void:
+	## Act 1 Showcase: Solo Wang Sheng facing "w" meeting Crimson Painted Beauty facing "e" on misty courtyard!
+	_capture_frozen = true
+	apply_act_atmosphere("act1_morning_encounter")
+
+	if _heroes.is_empty() or str(_heroes[0]["id"]) != "wang_sheng":
+		for h in _heroes:
+			var old_h: Node3D = h["holder"]
+			if is_instance_valid(old_h):
+				old_h.queue_free()
+		_heroes.clear()
+		_heroes.append(_create_hero_entry(
+			"wang_sheng",
+			"res://assets/sprites/animated/wang_sheng_frames.tres",
+			Vector3(1.1, 0.0, 3.25)
+		))
+
+	for i in range(_heroes.size()):
+		var holder: Node3D = _heroes[i]["holder"]
+		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
+		if i == 0:
+			holder.visible = true
+			holder.position = Vector3(1.1, 0.0, 3.25)
+			actor.set_facing_dir8("w", "idle", true)
+		else:
+			holder.visible = false
+
+	if is_instance_valid(_escort_holder):
+		_escort_holder.visible = false
+
+	if is_instance_valid(_npc_beauty):
+		_npc_beauty.visible = true
+		_npc_beauty.position = Vector3(-1.1, 0.0, 3.25)
+		_npc_beauty.set_facing_dir8("e", "idle", true)
+	if is_instance_valid(_npc_daoist):
+		_npc_daoist.visible = false
+	if is_instance_valid(_npc_beggar):
+		_npc_beggar.visible = false
+
+	_set_roof_dissolve_alpha(0.0)
+	_roof_dissolved = false
+	_update_zone_plate_for_act("act1_morning_encounter")
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.clear_focus_rack()
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
 		_camera_rig.snap_to_target()
 	_update_interact_prompt()
 
 
 func setup_window_peek_pose() -> void:
-	var pose_positions := [
-		Vector3(2.10, 0.0, 1.35),
-		Vector3(0.45, 0.0, 2.85),
-		Vector3(-1.10, 0.0, 3.25),
-		Vector3(-2.65, 0.0, 3.55),
-	]
-	for i in range(mini(_heroes.size(), pose_positions.size())):
+	## Act 2 Climax Showcase: Solo Wang Sheng showing crisp BACK 8-dir sprite peering into candlelit study!
+	_capture_frozen = true
+	apply_act_atmosphere("act2_market_warning_and_peek")
+
+	if _heroes.is_empty() or str(_heroes[0]["id"]) != "wang_sheng":
+		for h in _heroes:
+			var old_h: Node3D = h["holder"]
+			if is_instance_valid(old_h):
+				old_h.queue_free()
+		_heroes.clear()
+		_heroes.append(_create_hero_entry(
+			"wang_sheng",
+			"res://assets/sprites/animated/wang_sheng_frames.tres",
+			Vector3(2.15, 0.0, 1.25)
+		))
+
+	for i in range(_heroes.size()):
 		var holder: Node3D = _heroes[i]["holder"]
 		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
-		holder.position = pose_positions[i]
-		actor.flip_h = false
-		actor.play_state("idle")
+		if i == 0:
+			holder.visible = true
+			holder.position = Vector3(2.15, 0.0, 1.25)
+			actor.set_facing_dir8("ne", "idle", true)
+		else:
+			holder.visible = false
+
+	if is_instance_valid(_escort_holder):
+		_escort_holder.visible = false
+	if is_instance_valid(_npc_beauty):
+		_npc_beauty.visible = false
+	if is_instance_valid(_npc_daoist):
+		_npc_daoist.visible = false
+	if is_instance_valid(_npc_beggar):
+		_npc_beggar.visible = false
+
 	_set_roof_dissolve_alpha(1.0)
 	_roof_dissolved = true
-	if is_instance_valid(_camera_rig):
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.clear_focus_rack()
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
+		_camera_rig.snap_to_target()
+	_update_interact_prompt()
+
+
+func setup_act4_chen_pov_capture_pose() -> void:
+	## Act 4 POV Switch Showcase: Solo Lady Chen facing "nw" toward the rainy North Gate
+	## with Watchman Zhao & Apothecary Zhou visible on the rainy courtyard.
+	_capture_frozen = true
+	apply_act_atmosphere("act4_chen_seeks_daoist_exorcism")
+
+	if _heroes.is_empty() or str(_heroes[0]["id"]) != "lady_chen":
+		for h in _heroes:
+			var old_h: Node3D = h["holder"]
+			if is_instance_valid(old_h):
+				old_h.queue_free()
+		_heroes.clear()
+		_heroes.append(_create_hero_entry(
+			"lady_chen",
+			"res://assets/sprites/animated/lady_chen_frames.tres",
+			Vector3(0.4, 0.0, 3.25)
+		))
+
+	for i in range(_heroes.size()):
+		var holder: Node3D = _heroes[i]["holder"]
+		var actor: HD2DAnimatedActor = _heroes[i]["actor"]
+		if i == 0:
+			holder.visible = true
+			holder.position = Vector3(0.4, 0.0, 3.25)
+			actor.set_facing_dir8("nw", "idle", true)
+		else:
+			holder.visible = false
+
+	if is_instance_valid(_escort_holder):
+		_escort_holder.visible = false
+	if is_instance_valid(_npc_beauty):
+		_npc_beauty.visible = false
+	if is_instance_valid(_npc_daoist):
+		_npc_daoist.visible = false
+	if is_instance_valid(_npc_beggar):
+		_npc_beggar.visible = false
+
+	if is_instance_valid(_npc_zhao):
+		_npc_zhao.visible = true
+		_npc_zhao.update_locomotion(Vector2(0.4 - WATCHMAN_POS.x, 3.25 - WATCHMAN_POS.z), false)
+	if is_instance_valid(_npc_zhou):
+		_npc_zhou.visible = true
+		_npc_zhou.update_locomotion(Vector2(0.4 - APOTHECARY_POS.x, 3.25 - APOTHECARY_POS.z), false)
+
+	_set_roof_dissolve_alpha(0.0)
+	_roof_dissolved = false
+	_update_zone_plate_for_act("act4_chen_seeks_daoist_exorcism")
+	if is_instance_valid(_camera_rig) and not _heroes.is_empty():
+		_camera_rig.clear_focus_rack()
+		_camera_rig.target = _heroes[0]["holder"] as Node3D
 		_camera_rig.snap_to_target()
 	_update_interact_prompt()
 
@@ -912,11 +1469,12 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_portal_beacon):
 		_portal_beacon.position.y = 2.75 + sin(_elapsed * 2.4) * 0.08
 
+	if _capture_frozen or _heroes.is_empty():
+		return
+
 	var modal_open := is_instance_valid(_dialogue_ui) and _dialogue_ui.is_modal_open()
 	var can_move := _hud_visible and not modal_open and (get_tree() == null or not get_tree().paused)
 
-	if _heroes.is_empty():
-		return
 	var leader_holder: Node3D = _heroes[0]["holder"]
 	var leader_actor: HD2DAnimatedActor = _heroes[0]["actor"]
 
@@ -938,9 +1496,7 @@ func _process(delta: float) -> void:
 		)
 		var step_delta := Vector2(next_pos.x - prev_pos.x, next_pos.z - prev_pos.z).length()
 		leader_holder.position = next_pos
-		if absf(move_vec.x) > 0.08:
-			leader_actor.flip_h = move_vec.x < 0.0
-		leader_actor.play_state("walk")
+		leader_actor.update_locomotion(move_vec, true)
 
 		if step_delta > 0.001:
 			_trail_points.push_front(next_pos)
@@ -955,9 +1511,9 @@ func _process(delta: float) -> void:
 				if is_instance_valid(_atmo):
 					_atmo.spawn_step_dust(next_pos, surf)
 	else:
-		leader_actor.play_state("idle")
+		leader_actor.update_locomotion(Vector2.ZERO, false)
 
-	# Update 3 companion heroes along trail with 1.55m follow stagger
+	# Update dynamic companion heroes along trail with 1.55m follow stagger & 8-dir locomotion
 	for idx in range(1, _heroes.size()):
 		var target_dist := FOLLOW_STAGGER_M * float(idx)
 		var desired_pos := _sample_trail_at_distance(target_dist)
@@ -967,38 +1523,28 @@ func _process(delta: float) -> void:
 		h_holder.position = prev_h.lerp(desired_pos, 1.0 - exp(-9.5 * delta))
 		var h_vel := h_holder.position - prev_h
 		var h_spd := Vector2(h_vel.x, h_vel.z).length() / maxf(delta, 0.001)
-		if h_spd > 0.45:
-			h_actor.play_state("walk")
-			if absf(h_vel.x) > 0.003:
-				h_actor.flip_h = h_vel.x < 0.0
-		else:
-			h_actor.play_state("idle")
+		h_actor.update_locomotion(Vector2(h_vel.x, h_vel.z), h_spd > 0.35)
 
-	# Behind-wall golden silhouette rim update for all 4 heroes
-	for h in _heroes:
-		var holder: Node3D = h["holder"]
-		var sil_mat: ShaderMaterial = h["sil_mat"]
-		var sil_quad: MeshInstance3D = h["sil_quad"]
-		if sil_mat != null:
-			var target_rim := 0.86 if _is_hero_occluded(holder.position) else 0.0
-			var cur_rim: float = lerpf(float(h["rim_strength"]), target_rim, 1.0 - exp(-10.0 * delta))
-			h["rim_strength"] = cur_rim
-			sil_mat.set_shader_parameter("rim_strength", cur_rim)
-			if is_instance_valid(sil_quad):
-				sil_quad.visible = cur_rim > 0.02
-				var h_actor: HD2DAnimatedActor = h["actor"]
-				sil_quad.scale.x = -1.0 if h_actor.flip_h else 1.0
+	# Update optional trailing escort NPC (e.g. painted_beauty in Act 1 at 1.45m lag)
+	if is_instance_valid(_escort_holder) and is_instance_valid(_escort_actor) and _escort_holder.visible:
+		var escort_dist := FOLLOW_STAGGER_M * float(maxi(0, _heroes.size() - 1)) + ESCORT_LAG_M
+		var desired_escort := _sample_trail_at_distance(escort_dist)
+		var prev_e := _escort_holder.position
+		_escort_holder.position = prev_e.lerp(desired_escort, 1.0 - exp(-7.8 * delta))
+		var e_vel := _escort_holder.position - prev_e
+		var e_spd := Vector2(e_vel.x, e_vel.z).length() / maxf(delta, 0.001)
+		_escort_actor.update_locomotion(Vector2(e_vel.x, e_vel.z), e_spd > 0.35)
 
-	# Smooth 0.45s detachable Roof dissolve when Wang Sheng nears or enters the Study Pavilion
+	# Smooth 0.45s detachable Roof dissolve when leader nears or enters the Study Pavilion
 	var lp := leader_holder.position
 	var near_study := (lp.x > 1.8 and lp.x < 7.8 and lp.z > -6.0 and lp.z < -0.3)
 	_update_roof_dissolve(near_study)
 
-	# Face NPCs subtly toward Wang Sheng
+	# Face persistent NPCs subtly toward active leader
 	if is_instance_valid(_npc_zhao):
-		_npc_zhao.flip_h = lp.x < WATCHMAN_POS.x
+		_npc_zhao.update_locomotion(Vector2(lp.x - WATCHMAN_POS.x, lp.z - WATCHMAN_POS.z), false)
 	if is_instance_valid(_npc_zhou):
-		_npc_zhou.flip_h = lp.x < APOTHECARY_POS.x
+		_npc_zhou.update_locomotion(Vector2(lp.x - APOTHECARY_POS.x, lp.z - APOTHECARY_POS.z), false)
 
 	# North Ghost-Jade Gate walk-in transition
 	if can_move and _portal_cooldown <= 0.0:

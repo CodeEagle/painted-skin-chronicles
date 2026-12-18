@@ -1,10 +1,21 @@
 {
-  "schema": "ludus.hd2d_spriteframes.v1",
+  "schema": "ludus.hd2d_spriteframes.v2",
   "actor_name": "lady_chen",
   "res_prefix": "res://assets/sprites/animated",
   "sheet_res_path": "res://assets/sprites/animated/lady_chen_anim_sheet.png",
   "tres_res_path": "res://assets/sprites/animated/lady_chen_frames.tres",
   "facing": "left",
+  "directional_8way": true,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
   "source_crop_bbox": {
     "x0": 2,
     "y0": 2,
@@ -28,11 +39,12 @@
   "pad_bottom_px": 5,
   "anchor_x": 139.0,
   "ground_y": 306,
-  "sheet_width": 1668,
-  "sheet_height": 1872,
+  "sheet_width": 3336,
+  "sheet_height": 3432,
   "animations": {
     "idle": {
       "row": 0,
+      "strip_col": 0,
       "frames": 4,
       "fps": 5.0,
       "loop": true,
@@ -66,6 +78,7 @@
     },
     "walk": {
       "row": 1,
+      "strip_col": 0,
       "frames": 6,
       "fps": 9.0,
       "loop": true,
@@ -111,6 +124,7 @@
     },
     "attack": {
       "row": 2,
+      "strip_col": 0,
       "frames": 5,
       "fps": 12.0,
       "loop": false,
@@ -150,6 +164,7 @@
     },
     "cast": {
       "row": 3,
+      "strip_col": 0,
       "frames": 4,
       "fps": 8.0,
       "loop": false,
@@ -183,6 +198,7 @@
     },
     "hurt": {
       "row": 4,
+      "strip_col": 0,
       "frames": 3,
       "fps": 10.0,
       "loop": false,
@@ -210,6 +226,7 @@
     },
     "victory": {
       "row": 5,
+      "strip_col": 0,
       "frames": 4,
       "fps": 7.0,
       "loop": true,
@@ -236,6 +253,550 @@
         {
           "x": 834,
           "y": 1560,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_s": {
+      "row": 6,
+      "strip_col": 0,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 278,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 556,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 834,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_s": {
+      "row": 7,
+      "strip_col": 0,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 278,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 556,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 834,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_sw": {
+      "row": 8,
+      "strip_col": 0,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 278,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 556,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 834,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_sw": {
+      "row": 9,
+      "strip_col": 0,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 278,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 556,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 834,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_w": {
+      "row": 10,
+      "strip_col": 0,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 0,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 278,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 556,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 834,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_w": {
+      "row": 0,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 0,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 0,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 0,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 0,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_nw": {
+      "row": 1,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 312,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 312,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 312,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 312,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_nw": {
+      "row": 2,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 624,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 624,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 624,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 624,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_n": {
+      "row": 3,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 936,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 936,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 936,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 936,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_n": {
+      "row": 4,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 1248,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 1248,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 1248,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 1248,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_ne": {
+      "row": 5,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 1560,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 1560,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 1560,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 1560,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_ne": {
+      "row": 6,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 1872,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_e": {
+      "row": 7,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 2184,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_e": {
+      "row": 8,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 2496,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "idle_se": {
+      "row": 9,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 4.5,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 2808,
+          "w": 278,
+          "h": 312
+        }
+      ]
+    },
+    "walk_se": {
+      "row": 10,
+      "strip_col": 1,
+      "frames": 4,
+      "fps": 8.0,
+      "loop": true,
+      "grounded": true,
+      "regions": [
+        {
+          "x": 1668,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 1946,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2224,
+          "y": 3120,
+          "w": 278,
+          "h": 312
+        },
+        {
+          "x": 2502,
+          "y": 3120,
           "w": 278,
           "h": 312
         }

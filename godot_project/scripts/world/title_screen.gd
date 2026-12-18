@@ -184,16 +184,16 @@ func _build_diorama() -> void:
 	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 1.8, 1.5), Color(1.0, 0.50, 0.26), 2.5, 8.0))
 
 	# 7. Unobstructed Hero Cameos flanking the centered menu on the open rain-slick courtyard
-	var wang := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/wang_sheng_frames.tres", 0.0088)
+	var wang := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/wang_sheng_frames.tres", 0.0088, 2.20)
 	wang.name = "TitleWangSheng"
 	wang.position = Vector3(4.1, 0.0, 2.75)
-	wang.flip_h = true
+	wang.set_facing_dir8("sw", "idle", true)
 	add_child(wang)
 
-	var chen := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/lady_chen_frames.tres", 0.0088)
+	var chen := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/lady_chen_frames.tres", 0.0088, 2.20)
 	chen.name = "TitleLadyChen"
 	chen.position = Vector3(-4.15, 0.0, 4.35)
-	chen.flip_h = false
+	chen.set_facing_dir8("se", "idle", true)
 	add_child(chen)
 
 	# 8. Gothic Rain & Lantern Embers Atmosphere

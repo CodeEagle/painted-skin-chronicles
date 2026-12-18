@@ -1,6 +1,6 @@
 class_name RPGData
 extends RefCounted
-## Painted Skin: Taiyuan Nocturne (画皮·太原诡夜) — Economy, Enemies, NPCs & Quest Definitions
+## Painted Skin: Taiyuan Nocturne (画皮·太原诡夜) — Economy, Enemies, NPCs & 6-Act Quest Definitions
 ## Strictly obeys HD2D-EXPORT-IO-01 (ResourceLoader only) and Web CJK font glyph safety.
 
 const REST_COST: int = 30
@@ -13,7 +13,7 @@ const SHOP_ITEMS: Array[Dictionary] = [
 		"name_zh": "安神定魂汤",
 		"name_en": "Soul-Calming Soup",
 		"desc_zh": "济世堂秘方，以茯神、朱砂与莲心慢火煎成，全队回复 280 HP。",
-		"desc_en": "Jishitang's poria and lotus herbal decoction; restores 280 HP to the entire party.",
+		"desc_en": "Jishitang's poria and lotus herbal decoction; restores 280 HP to the active party.",
 		"price": 45,
 		"type": "consumable",
 		"effect": "heal_party_hp",
@@ -69,7 +69,7 @@ const ENEMIES: Dictionary = {
 		"max_hp": 520,
 		"shield": 3,
 		"max_shield": 3,
-		"weaknesses": ["fire", "sword", "light"],
+		"weaknesses": ["fire", "staff", "sword", "light"],
 		"atk": 58,
 		"gold_reward": 65,
 		"exp_reward": 45,
@@ -87,7 +87,7 @@ const ENEMIES: Dictionary = {
 		"max_hp": 880,
 		"shield": 4,
 		"max_shield": 4,
-		"weaknesses": ["spear", "frost", "light"],
+		"weaknesses": ["fire", "staff", "light", "frost", "spear"],
 		"atk": 84,
 		"gold_reward": 95,
 		"exp_reward": 75,
@@ -132,13 +132,13 @@ const NPCS: Dictionary = {
 		"offers_rest": false,
 		"lines_zh": [
 			"梆——梆——天干物燥，小心火烛！王相公，这大半夜的您脸色怎生如此煞白？",
-			"方才二更巡街时，老汉亲眼见一名红衣绝色女子飘进了您的书斋——灯笼照上去，墙根底下竟半点人影也无！",
-			"听老汉一句劝，书斋窗纸里头透出的红光邪门得很，千万带着道长与夫人一道去窗外瞧个明白！"
+			"方才巡街路过外斋墙外，老汉亲眼见一名红衣绝色女子在窗内走动——可灯笼照下去，墙根底下竟半点人影也无！",
+			"听老汉一句劝，书斋窗纸里头透出的红光邪门得很，千万莫要大意！"
 		],
 		"lines_en": [
 			"Clang--clang! Mind the watch-fires! Master Wang, why is your face pale as frost at this hour?",
-			"On the second watch I saw a weeping beauty in crimson glide into your study--yet my lantern cast not a shred of shadow behind her!",
-			"Heed an old watchman's word: the candle glow behind your study lattice looks unnatural. Take the Daoist and your wife when you look inside!"
+			"Passing your outer study with my lantern, I glimpsed a red-clad woman moving inside--yet beneath the light, she cast not a shred of shadow!",
+			"Heed an old watchman's word: that candle glow behind your study lattice is unnatural. Be wary before you step back inside!"
 		],
 	},
 	"apothecary_zhou": {
@@ -163,6 +163,113 @@ const NPCS: Dictionary = {
 }
 
 const QUEST_STEPS: Dictionary = {
+	# Act 1 — Misty Morning & The Hidden Beauty (Solo Wang Sheng + Escort)
+	"act1_meet_beauty": {
+		"id": "act1_meet_beauty",
+		"title_zh": "第一幕 · 太原早行遇姝",
+		"title_en": "Act I · Dawn Walk & Weeping Maiden",
+		"desc_zh": "卯时薄雾未散，独自跨过太原石桥，询问城西巷口抱襆独奔的红衣女子。",
+		"desc_en": "Cross the stone bridge alone in the dawn mist and speak to the weeping crimson maiden in West Lane.",
+		"banner_zh": "◆ 第一幕：跨过石桥，询问城西独行的红衣女子",
+		"banner_en": "◆ Act I: Cross the bridge and speak to the weeping crimson maiden",
+	},
+	"act1_escort_study": {
+		"id": "act1_escort_study",
+		"title_zh": "第一幕 · 携归匿于外斋",
+		"title_en": "Act I · Shelter Her in the Study",
+		"desc_zh": "代携襆物，引红衣女子穿过石桥安置在王生书斋密室之中，再与内子陈氏话别。",
+		"desc_en": "Escort the crimson maiden across the bridge to shelter her in Wang's Study.",
+		"banner_zh": "◆ 第一幕：引领红衣女子前往东侧王生书斋避难",
+		"banner_en": "◆ Act I: Guide the crimson maiden to shelter in Wang's Study",
+	},
+	# Act 2 — Market Warning & The Lattice Peek (Solo Wang Sheng)
+	"act2_market_daoist": {
+		"id": "act2_market_daoist",
+		"title_zh": "第二幕 · 暮市遇道示警",
+		"title_en": "Act II · The Daoist's Warning",
+		"desc_zh": "夜雨渐起，独自巡行太原夜市，听铁冠道人与更夫老赵提及邪气与无影异状。",
+		"desc_en": "Walk rainy Taiyuan Market alone and heed the Iron-Crown Daoist's warning.",
+		"banner_zh": "◆ 第二幕：探访雨夜太原街市，与铁冠道人会面",
+		"banner_en": "◆ Act II: Walk rainy Taiyuan Market and meet the Iron-Crown Daoist",
+	},
+	"act2_peek_window": {
+		"id": "act2_peek_window",
+		"title_zh": "第二幕 · 逾垣舔窗窥皮",
+		"title_en": "Act II · Peek Through the Study Lattice",
+		"desc_zh": "书斋门内反杜，轻足绕至透出诡异烛光的窗棂外，舔破窗纸窥探房中真相。",
+		"desc_en": "Creep beside the candlelit lattice window of Wang's Study to witness the truth inside.",
+		"banner_zh": "◆ 第二幕：前往王生书斋外，轻舐窗纸窥探房中异状",
+		"banner_en": "◆ Act II: Approach Wang's Study lattice window to peek inside",
+	},
+	# Act 3 — Seeking the Whisk & Midnight Terror (Solo Wang Sheng)
+	"act3_seek_whisk": {
+		"id": "act3_seek_whisk",
+		"title_zh": "第三幕 · 荒郊长跪求拂",
+		"title_en": "Act III · Seek the Daoist on Desolate Road",
+		"desc_zh": "骇极奔出北门踏上荒庙古道，避开或击退拦路孤魂，寻铁冠道人长跪求镇邪蝇拂。",
+		"desc_en": "Flee north onto Desolate Temple Road and implore the Iron-Crown Daoist for his Exorcism Fly-Whisk.",
+		"banner_zh": "◆ 第三幕：奔赴城北荒庙古道，寻铁冠道人求取镇邪蝇拂",
+		"banner_en": "◆ Act III: Flee to Desolate Temple Road and beg the Daoist for the Fly-Whisk",
+	},
+	"act3_hang_whisk": {
+		"id": "act3_hang_whisk",
+		"title_zh": "第三幕 · 悬拂寝门待一更",
+		"title_en": "Act III · Hang the Fly-Whisk at Midnight",
+		"desc_zh": "携镇邪蝇拂速返太原宅院，将其悬于内室寝门之上以御妖鬼。",
+		"desc_en": "Return to Taiyuan with the Exorcism Fly-Whisk and hang it upon the inner bedroom door.",
+		"banner_zh": "◆ 第三幕：返回太原书斋内门，悬镇邪蝇拂防备夜鬼",
+		"banner_en": "◆ Act III: Return to Taiyuan and hang the Fly-Whisk on the inner door",
+	},
+	# Act 4 — POV Switch to Lady Chen & South Courtyard 2-Hero Exorcism
+	"act4_seek_daoist": {
+		"id": "act4_seek_daoist",
+		"title_zh": "第四幕 · 陈氏独行寻道",
+		"title_en": "Act IV · Lady Chen Seeks the Daoist",
+		"desc_zh": "王生遭妖鬼碎拂剜心！自此由陈氏独自冒雨奔赴荒庙古道，哭告铁冠道长请剑伏妖。",
+		"desc_en": "Wang Sheng has fallen! Playing as Lady Chen alone, rush to Desolate Road to summon the Iron-Crown Daoist.",
+		"banner_zh": "◆ 第四幕（陈氏视角）：赴城北破庙古道，泣请铁冠道长",
+		"banner_en": "◆ Act IV (Lady Chen POV): Venture alone to Desolate Road to summon the Daoist",
+	},
+	"act4_south_exorcism": {
+		"id": "act4_south_exorcism",
+		"title_zh": "第四幕 · 南院伏妖诛画皮",
+		"title_en": "Act IV · South Courtyard Exorcism",
+		"desc_zh": "铁冠道人与陈氏并肩追入南院，以桃木剑与古铜照妖镜破除画皮妖鬼真身！",
+		"desc_en": "Alongside Iron-Crown Daoist, confront the Painted Skin fiend in the South Courtyard!",
+		"banner_zh": "◆ 第四幕：铁冠道人与陈氏入南院，破画皮诛青面夜叉",
+		"banner_en": "◆ Act IV: Enter the South Courtyard with Iron-Crown Daoist to slay the Painted Skin",
+	},
+	# Act 5 — Rainy Market & The Mad Beggar's Trial (Solo Lady Chen)
+	"act5_seek_beggar": {
+		"id": "act5_seek_beggar",
+		"title_zh": "第五幕 · 雨市寻访疯丐",
+		"title_en": "Act V · The Mad Beggar's Trial",
+		"desc_zh": "遵铁冠道长临别指点，陈氏独自返回雨夜太原集市，寻卧于泥污中的市井疯丐乞求回生之法。",
+		"desc_en": "Heeding the Daoist's counsel, Lady Chen searches rainy Taiyuan Market for the Mad Beggar.",
+		"banner_zh": "◆ 第五幕（陈氏视角）：于雨市寻访市井奇丐，切记受辱勿怒",
+		"banner_en": "◆ Act V (Lady Chen POV): Find the Mad Beggar in rainy Taiyuan Market and endure his trial",
+	},
+	# Act 6 — Mourning & Heart Restoration (Solo Lady Chen -> Dawn Revival)
+	"act6_restore_heart": {
+		"id": "act6_restore_heart",
+		"title_zh": "第六幕 · 敛尸还心待天明",
+		"title_en": "Act VI · Heart Restoration & Dawn",
+		"desc_zh": "疯丐遁入青帝庙无踪，陈氏怀着胸中奇结返回书斋，独抱夫尸敛伤待变。",
+		"desc_en": "With the strange lump lodged in her chest, Lady Chen returns to the study to tend Wang Sheng's body.",
+		"banner_zh": "◆ 第六幕（陈氏视角）：返回王生书斋独抱夫尸，敛伤还心",
+		"banner_en": "◆ Act VI (Lady Chen POV): Return to Wang's Study to embrace his body and restore his heart",
+	},
+	# Post-Game Free Roam (4-Hero Reunion)
+	"postgame_roam": {
+		"id": "postgame_roam",
+		"title_zh": "终章后日谈 · 太原天明四杰重聚",
+		"title_en": "Post-Game · Dawn Over Taiyuan (4-Hero Reunion)",
+		"desc_zh": "王生复生、妖邪伏诛。四杰齐聚太原城，可自由探访夜市、荒庙古道或再战画皮夜叉。",
+		"desc_en": "Wang Sheng lives and dawn clears Taiyuan. Explore freely with all four heroes or replay the Boss showdown.",
+		"banner_zh": "◆ 终章已破：太原天明，四杰重聚（可自由探索与再战画皮）",
+		"banner_en": "◆ Dawn Over Taiyuan: All 4 Heroes Reunited (Free Roam & Boss Replay)",
+	},
+	# Legacy v1 keys retained gracefully
 	"investigate_market": {
 		"id": "investigate_market",
 		"title_zh": "探访太原夜市",
@@ -183,22 +290,41 @@ const QUEST_STEPS: Dictionary = {
 	},
 	"clear_desolate_road": {
 		"id": "clear_desolate_road",
-		"title_zh": "荒庙古道寻符",
-		"title_en": "Clear Desolate Temple Road",
-		"desc_zh": "穿越城北荒庙古道，击败荒坟鬼卒以夺回可破妖障的拂尘道符。",
-		"desc_en": "Traverse Desolate Temple Road and defeat the Grave Specter to claim the Whisk Talisman.",
-		"banner_zh": "◆ 主线：踏入荒庙古道，击败荒坟鬼卒夺回拂尘道符",
-		"banner_en": "◆ Quest: Defeat the Grave Specter on Desolate Road for the Whisk Talisman",
+		"title_zh": "荒庙古道寻拂",
+		"title_en": "Seek the Daoist on Desolate Road",
+		"desc_zh": "踏入城北荒庙古道，寻铁冠道人求取镇邪蝇拂。",
+		"desc_en": "Traverse Desolate Temple Road to meet the Iron-Crown Daoist.",
+		"banner_zh": "◆ 主线：踏入荒庙古道，寻铁冠道人求取镇邪蝇拂",
+		"banner_en": "◆ Quest: Traverse Desolate Temple Road to seek the Iron-Crown Daoist",
 	},
 	"exorcise_painted_skin": {
 		"id": "exorcise_painted_skin",
-		"title_zh": "降魔院斩妖",
+		"title_zh": "南院伏妖斩画皮",
 		"title_en": "Exorcise the Painted Skin",
-		"desc_zh": "携拂尘道符破开降魔院结界，迎战胭脂画皮，护住王生性命。",
-		"desc_en": "Break the courtyard ward with the Whisk Talisman and vanquish the Crimson Painted Beauty.",
-		"banner_zh": "◆ 主线：持拂尘道符踏入降魔院，斩除胭脂画皮",
-		"banner_en": "◆ Quest: Enter the Exorcism Courtyard and vanquish the Painted Skin",
+		"desc_zh": "踏入南院降魔，以桃木剑与古铜照妖镜斩除画皮妖鬼。",
+		"desc_en": "Enter the South Courtyard and vanquish the Demon of the Painted Skin.",
+		"banner_zh": "◆ 主线：踏入南院降魔，斩除胭脂画皮",
+		"banner_en": "◆ Quest: Enter the South Courtyard and vanquish the Painted Skin",
 	},
+}
+
+const LEGACY_QUEST_ALIASES: Dictionary = {
+	"meet_beauty": "act1_meet_beauty",
+	"escort_to_study": "act1_escort_study",
+	"confide_wife": "act1_escort_study",
+	"daoist_warning": "act2_market_daoist",
+	"scale_wall_peek": "act2_peek_window",
+	"seek_daoist_road": "act3_seek_whisk",
+	"hang_whisk_door": "act3_hang_whisk",
+	"midnight_watch": "act3_hang_whisk",
+	"chen_fetch_daoist": "act4_seek_daoist",
+	"investigate_south_courtyard": "act4_south_exorcism",
+	"seek_mad_beggar": "act5_seek_beggar",
+	"endure_beggar_trial": "act5_seek_beggar",
+	"chase_qingdi_temple": "act5_seek_beggar",
+	"mourn_and_restore": "act6_restore_heart",
+	"bind_and_dawn_vigil": "act6_restore_heart",
+	"postgame_free_roam": "postgame_roam",
 }
 
 
@@ -222,18 +348,24 @@ static func get_npc(npc_id: String) -> Dictionary:
 
 
 static func get_quest_step(step_id: String) -> Dictionary:
-	if QUEST_STEPS.has(step_id):
-		return (QUEST_STEPS[step_id] as Dictionary).duplicate(true)
+	var key := step_id
+	if not QUEST_STEPS.has(key) and LEGACY_QUEST_ALIASES.has(key):
+		key = str(LEGACY_QUEST_ALIASES[key])
+	if QUEST_STEPS.has(key):
+		return (QUEST_STEPS[key] as Dictionary).duplicate(true)
 	return {}
 
 
 static func get_quest_banner_text(step_id: String, locale: String = "zh", boss_done: bool = false) -> String:
-	if boss_done:
-		return (
-			"◆ 终章已破：太原天明，妖邪伏诛（可自由探索）"
-			if locale == "zh"
-			else "◆ Dawn Over Taiyuan: The Demon Is Vanquished (Free Roam)"
-		)
+	if step_id == "postgame_roam":
+		var pg := get_quest_step("postgame_roam")
+		return str(pg.get("banner_zh" if locale == "zh" else "banner_en", ""))
+	if step_id == "act5_seek_beggar" or step_id == "act6_restore_heart":
+		var post_boss := get_quest_step(step_id)
+		return str(post_boss.get("banner_zh" if locale == "zh" else "banner_en", ""))
+	if boss_done and (step_id.is_empty() or step_id == "exorcise_painted_skin"):
+		var pg_fallback := get_quest_step("postgame_roam")
+		return str(pg_fallback.get("banner_zh" if locale == "zh" else "banner_en", ""))
 	var step := get_quest_step(step_id)
 	if step.is_empty():
 		return ""

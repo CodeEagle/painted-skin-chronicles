@@ -1,12 +1,15 @@
 class_name PartyStatusDrawer
 extends CanvasLayer
-## Octopath-Style Party Status, Level-Up & Field Consumables Drawer UI (`layer = 40`)
+## Octopath-Style Dynamic Party Status, Level-Up & Field Consumables Drawer UI (`layer = 40`)
 ## Toggled via [Tab] / [I] or the persistent anchor-locked HUD button.
-## Displays all 4 heroes (Wang Sheng, Lady Chen, Iron-Crown Daoist, Mad Beggar) with Lv/EXP, HP/SP bars,
-## ATK & Equipped Weapon badges, plus clickable & keyboard-navigable Field Consumables.
+## Rebuilds hero cards & portraits dynamically whenever GameState.party size or hero IDs change
+## across 6-act POV switches (Solo Wang Sheng -> Solo Lady Chen -> Daoist + Lady Chen Duo -> 4-Hero Reunion).
+## Strictly obeys HD2D-EXPORT-IO-01 and Web CJK font glyph safety (zero forbidden triangle glyphs).
 
 signal drawer_closed
 signal item_used
+
+const _StoryDirector := preload("res://scripts/core/story_director.gd")
 
 const EXP_PER_LEVEL: int = 120
 const CONSUMABLE_IDS: Array[String] = ["anshen_soup", "qingxin_tea"]
@@ -21,6 +24,7 @@ var _root := Control.new()
 var _hud_toggle_btn := Button.new()
 var _backdrop := ColorRect.new()
 var _drawer_panel := PanelContainer.new()
+var _grid := GridContainer.new()
 
 var _title_lbl := Label.new()
 var _party_meta_lbl := Label.new()
@@ -29,6 +33,7 @@ var _exp_lbl := Label.new()
 var _status_lbl := Label.new()
 var _hint_lbl := Label.new()
 
+var _cached_party_ids: Array[String] = []
 var _hero_cards: Array[Dictionary] = []
 var _action_buttons: Array[Button] = []
 
@@ -48,6 +53,8 @@ func _ready() -> void:
 	_build_ui()
 	_backdrop.visible = false
 	_drawer_panel.visible = false
+	if GameState.has_signal("party_changed") and not GameState.party_changed.is_connected(refresh):
+		GameState.party_changed.connect(refresh)
 	refresh()
 
 
@@ -94,19 +101,64 @@ func _refresh_ui_texts() -> void:
 	refresh()
 
 
+func _current_party_id_signature() -> Array[String]:
+	var ids: Array[String] = []
+	for m in GameState.party:
+		ids.append(str(m.get("id", "")))
+	return ids
+
+
+func _rebuild_hero_cards() -> void:
+	for child in _grid.get_children():
+		child.queue_free()
+	_hero_cards.clear()
+
+	var party_size := GameState.party.size()
+	_grid.columns = 1 if party_size <= 1 else 2
+
+	for i in range(party_size):
+		var card := _create_hero_card(i)
+		_hero_cards.append(card)
+		_grid.add_child(card["panel"])
+
+	_cached_party_ids = _current_party_id_signature()
+
+
 func refresh() -> void:
 	var lv := _compute_party_level()
 	var exp_total := maxi(0, GameState.party_exp)
 	var exp_in_level := exp_total % EXP_PER_LEVEL
 	var exp_to_next := EXP_PER_LEVEL - exp_in_level
 
-	_hud_toggle_btn.text = GameState.t(
-		"◆ 队伍 Lv.%d [Tab]" % lv,
-		"◆ Party Lv.%d [Tab]" % lv
-	)
-	_title_lbl.text = GameState.t(
-		"太原驱魔一行 · 队伍状态与补给",
-		"TAIYUAN EXORCISTS · STATUS & SUPPLIES"
+	var current_ids := _current_party_id_signature()
+	if current_ids != _cached_party_ids or _hero_cards.size() != GameState.party.size():
+		_rebuild_hero_cards()
+
+	var party_size := GameState.party.size()
+	if party_size > 0:
+		_selected_hero_idx = clampi(_selected_hero_idx, 0, party_size - 1)
+	else:
+		_selected_hero_idx = 0
+
+	var leader_name := ""
+	if party_size > 0:
+		var lead := GameState.party[0]
+		leader_name = GameState.t(str(lead.get("name_zh", "")), str(lead.get("name_en", "")))
+	if party_size == 1 and not leader_name.is_empty():
+		_hud_toggle_btn.text = GameState.t(
+			"◆ %s Lv.%d [Tab]" % [leader_name, lv],
+			"◆ %s Lv.%d [Tab]" % [leader_name, lv]
+		)
+	else:
+		_hud_toggle_btn.text = GameState.t(
+			"◆ 队伍(%d人) Lv.%d [Tab]" % [party_size, lv],
+			"◆ Party(%d) Lv.%d [Tab]" % [party_size, lv]
+		)
+
+	_title_lbl.text = _StoryDirector.get_act_party_header(
+		GameState.story_act,
+		GameState.active_party_ids,
+		GameState.locale
 	)
 	_party_meta_lbl.text = GameState.t(
 		"等级 Lv.%d   |   文钱 %d文   |   总经验 %d EXP" % [lv, GameState.gold, exp_total],
@@ -118,10 +170,6 @@ func refresh() -> void:
 		"经验进度 %d / %d（距 Lv.%d 还差 %d EXP）" % [exp_in_level, EXP_PER_LEVEL, lv + 1, exp_to_next],
 		"EXP %d / %d (%d to Lv.%d)" % [exp_in_level, EXP_PER_LEVEL, exp_to_next, lv + 1]
 	)
-
-	var party_size := GameState.party.size()
-	if party_size > 0:
-		_selected_hero_idx = clampi(_selected_hero_idx, 0, party_size - 1)
 
 	for i in range(_hero_cards.size()):
 		var card := _hero_cards[i]
@@ -142,9 +190,16 @@ func refresh() -> void:
 
 		panel.add_theme_stylebox_override("panel", _card_selected_style if is_sel else _card_normal_style)
 
+		var portrait: TextureRect = card["portrait"]
+		var sp_path := str(hero.get("sprite", ""))
+		if sp_path.is_empty() or not ResourceLoader.exists(sp_path):
+			sp_path = _StoryDirector.get_portrait_path(hero_id)
+		if not sp_path.is_empty() and ResourceLoader.exists(sp_path):
+			portrait.texture = ResourceLoader.load(sp_path) as Texture2D
+
 		var target_lbl: Label = card["target_lbl"]
 		target_lbl.visible = is_sel
-		target_lbl.text = GameState.t("▶ 补给目标", "▶ TARGET")
+		target_lbl.text = GameState.t("◆ 补给目标", "◆ TARGET")
 
 		var name_lbl: Label = card["name_lbl"]
 		name_lbl.text = "%s  Lv.%d" % [GameState.t(str(hero.get("name_zh", "")), str(hero.get("name_en", ""))), lv]
@@ -313,7 +368,7 @@ func _build_ui() -> void:
 	_hud_toggle_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_hud_toggle_btn.offset_left = 32
 	_hud_toggle_btn.offset_top = 88
-	_hud_toggle_btn.offset_right = 276
+	_hud_toggle_btn.offset_right = 296
 	_hud_toggle_btn.offset_bottom = 132
 	_hud_toggle_btn.focus_mode = Control.FOCUS_NONE
 	_hud_toggle_btn.add_theme_font_size_override("font_size", 18)
@@ -392,19 +447,14 @@ func _build_ui() -> void:
 
 	main_vb.add_child(HSeparator.new())
 
-	# 2x2 Grid of Hero Status Cards (Wang Sheng, Lady Chen, Iron-Crown Daoist, Mad Beggar)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 14)
-	main_vb.add_child(grid)
+	# Dynamic Grid of Active Hero Status Cards (1-column Solo, 2-column Duo / Quartet)
+	_grid.columns = 2
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.add_theme_constant_override("h_separation", 16)
+	_grid.add_theme_constant_override("v_separation", 14)
+	main_vb.add_child(_grid)
 
-	var hero_count := maxi(4, GameState.party.size())
-	for i in range(hero_count):
-		var card := _create_hero_card(i)
-		_hero_cards.append(card)
-		grid.add_child(card["panel"])
+	_rebuild_hero_cards()
 
 	main_vb.add_child(HSeparator.new())
 
@@ -572,6 +622,7 @@ func _create_hero_card(hero_idx: int) -> Dictionary:
 
 	return {
 		"panel": panel,
+		"portrait": portrait,
 		"name_lbl": name_lbl,
 		"role_lbl": role_lbl,
 		"target_lbl": target_lbl,
@@ -622,7 +673,7 @@ func _refresh_consumable_buttons() -> void:
 
 	var labels: Array[String] = [
 		GameState.t(
-			"使用 %s +%d HP（全队 · ×%d）" % [soup_name, soup_amt, soup_qty],
+			"使用 %s +%d HP（全员 · ×%d）" % [soup_name, soup_amt, soup_qty],
 			"Use %s +%d HP (Party · x%d)" % [soup_name, soup_amt, soup_qty]
 		),
 		GameState.t(
@@ -635,7 +686,7 @@ func _refresh_consumable_buttons() -> void:
 
 	for i in range(_action_buttons.size()):
 		var btn := _action_buttons[i]
-		var prefix := "▶ " if i == _selected_action_idx else "   "
+		var prefix := "◆ " if i == _selected_action_idx else "   "
 		btn.text = prefix + labels[i]
 		var out_of_stock: bool = (i < 2 and qtys[i] <= 0)
 		if out_of_stock:
