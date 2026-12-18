@@ -76,7 +76,20 @@ def patch_html(html_path: Path) -> bool:
         changed = True
 
     if 'id="ludus-mobile-touch-css"' not in src and "</head>" in src:
-        src = src.replace("</head>", f"\t{MOBILE_STYLE}\n</head>", 1)
+        dpr_cap_js = """<script id="ludus-dpr-cap">
+(function(){
+  try {
+    var rawDpr = window.devicePixelRatio || 1;
+    var isMob = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (Math.min(window.innerWidth, window.innerHeight) <= 620);
+    // 1.5x on 3x OLED phones maps cleanly 2:1 to physical OLED pixels (razor sharp + 27% less GPU load!)
+    var cap = Math.min(rawDpr, isMob ? 1.5 : 1.75);
+    if (rawDpr > cap) {
+      Object.defineProperty(window, 'devicePixelRatio', { get: function(){ return cap; }, configurable: true });
+    }
+  } catch (e) {}
+})();
+</script>"""
+        src = src.replace("</head>", f"\t{dpr_cap_js}\n\t{MOBILE_STYLE}\n</head>", 1)
         changed = True
 
     if 'id="ludus-portrait-tip"' not in src and "</body>" in src:

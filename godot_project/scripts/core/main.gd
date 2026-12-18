@@ -105,19 +105,20 @@ func _apply_responsive_mobile_scale() -> void:
 		return
 
 	if is_portrait:
-		# Base 1920x1080 expand shrinks portrait 390x844 to 0.203x -> 2.45x brings logical width to ~780px!
+		# Base 1920x1080 expand shrinks portrait 390x844 to 0.203x -> ~2.45x brings logical width to ~760px!
+		# Keep scaling_3d_scale = 1.0 for razor-sharp native pixels (zero blurry downscale!).
 		var target_logical_w := 760.0
 		var base_scale := w / 1920.0
 		var desired_scale := w / target_logical_w
 		root_win.content_scale_factor = clampf(desired_scale / maxf(base_scale, 0.05), 1.85, 2.75)
-		root_win.scaling_3d_scale = 0.68 if OS.has_feature("web") else 0.85
+		root_win.scaling_3d_scale = 1.0
 	else:
-		# Landscape phone (e.g. 844x390): lift logical UI by ~1.5x so thumbstick & buttons are ergonomic!
+		# Landscape phone (e.g. 844x390): lift logical UI by ~1.5x, keep 1.0 crisp 3D pixel scale!
 		var target_logical_h := 680.0
 		var base_scale_l := h / 1080.0
 		var desired_scale_l := h / target_logical_h
 		root_win.content_scale_factor = clampf(desired_scale_l / maxf(base_scale_l, 0.05), 1.25, 1.72)
-		root_win.scaling_3d_scale = 0.72 if OS.has_feature("web") else 0.90
+		root_win.scaling_3d_scale = 1.0
 	Engine.max_fps = 60
 
 

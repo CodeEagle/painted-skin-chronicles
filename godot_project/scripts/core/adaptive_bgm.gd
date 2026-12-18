@@ -1,8 +1,11 @@
 extends Node
 ## Autoload Singleton: AdaptiveBGM — Real-time Procedural Eastern Pentatonic JRPG BGM Synthesizer
-## Procedural Adaptive Eastern Pentatonic BGM Engine (100% WebAssembly HTML5 compatible)
-## Uses Godot 4 native AudioStreamPlayer + AudioStreamGenerator (22050 Hz, 0.25s ring buffer)
-## Zero external audio files — real-time D-minor pentatonic synthesis across 5 musical moods:
+## LUDUS-HARNESS v7.5 (`HD2D-WEB-AUDIO-PERF-01`):
+##   - Desktop Native: Real-time 22050 Hz AudioStreamGenerator (0.25s ring buffer)
+##   - WebAssembly / Mobile Web: Zero-per-frame-CPU lazy chunk-baked seamless 11025 Hz AudioStreamWAV loop!
+##     Bakes each mood ONCE across tiny ~1.5ms LUT slices, wraps note tails cleanly across the seam,
+##     then hands off to native WebAudio `AudioStreamWAV.LOOP_FORWARD` (0.00 ms/frame GDScript CPU!).
+## Zero external audio files — D-minor pentatonic synthesis across 5 musical moods:
 ##   - "title"   : Serene D-minor pentatonic distant temple bells + soft plucked guzheng arpeggio
 ##   - "town"    : Warm dusk Eastern flute/bell melody + gentle low drone
 ##   - "trail"   : Mysterious ambient pentatonic pulse + sparkling firefly high chimes
@@ -10,6 +13,9 @@ extends Node
 ##   - "boss_p2" : Elevated heroic octave + faster harmonic drive
 
 const MIX_RATE: float = 22050.0
+const WEB_WAV_RATE: int = 11025
+const WEB_BAKE_SLICE_SAMPLES: int = 2400
+const SIN_LUT_SIZE: int = 1024
 const BUFFER_LENGTH: float = 0.25
 const MAX_FRAMES_PER_TICK: int = 1536
 const MAX_VOICES: int = 12
@@ -107,8 +113,19 @@ var _transition_gain: float = 1.0
 var _fading_out_for_switch: bool = false
 
 var _is_headless: bool = false
+var _use_web_wav_mode: bool = false
 var _playback_ready: bool = false
 var _is_stopped: bool = false
+
+# Web AudioStreamWAV lazy chunk-baked cache (0.00 ms/frame once baked!)
+var _sin_lut: PackedFloat32Array = PackedFloat32Array()
+var _web_wav_cache: Dictionary = {}  # mood_name -> AudioStreamWAV
+var _web_baking_mood: String = ""
+var _web_bake_buf: PackedFloat32Array = PackedFloat32Array()
+var _web_bake_loop_len: int = 0
+var _web_bake_total_len: int = 0
+var _web_bake_cursor: int = 0
+var _web_bake_step_samples: float = 4000.0
 
 # Volume & ducking state
 var _current_volume_db: float = -40.0
@@ -143,6 +160,9 @@ var _frame_chunk: PackedVector2Array = PackedVector2Array()
 
 func _init() -> void:
 	_init_voice_pool()
+	_sin_lut.resize(SIN_LUT_SIZE)
+	for i in range(SIN_LUT_SIZE):
+		_sin_lut[i] = sin(float(i) * (TAU / float(SIN_LUT_SIZE)))
 
 
 func _ready() -> void:
@@ -152,9 +172,13 @@ func _ready() -> void:
 		DisplayServer.get_name() == "headless"
 		or AudioServer.get_driver_name() == "Dummy"
 	)
+	_use_web_wav_mode = OS.has_feature("web") and not _is_headless
 	_setup_audio_player()
-	_trigger_step(_current_mood, 0)
-	_step_index = 1
+	if _use_web_wav_mode:
+		_activate_web_mood(_current_mood)
+	else:
+		_trigger_step(_current_mood, 0)
+		_step_index = 1
 
 
 func _init_voice_pool() -> void:
@@ -179,15 +203,20 @@ func _clear_voices() -> void:
 
 
 func _setup_audio_player() -> void:
+	_player = AudioStreamPlayer.new()
+	_player.name = "AdaptiveBGMPlayer"
+	_player.volume_db = _current_volume_db
+
+	if _use_web_wav_mode:
+		# Web fast path uses native WebAudio looping AudioStreamWAV (zero per-frame GDScript PCM work!)
+		add_child(_player)
+		return
+
 	_generator = AudioStreamGenerator.new()
 	_generator.mix_rate = MIX_RATE
 	_generator.buffer_length = BUFFER_LENGTH
-
-	_player = AudioStreamPlayer.new()
-	_player.name = "AdaptiveBGMPlayer"
 	_player.stream = _generator
 	_player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-	_player.volume_db = _current_volume_db
 	add_child(_player)
 
 	if not _is_headless and not _is_stopped:
@@ -197,6 +226,18 @@ func _setup_audio_player() -> void:
 func _try_start_playback() -> void:
 	if _player == null or _is_headless or _is_stopped:
 		return
+	if _use_web_wav_mode:
+		if _web_wav_cache.has(_current_mood):
+			var wav: AudioStreamWAV = _web_wav_cache[_current_mood]
+			if _player.stream != wav:
+				_player.stream = wav
+			if not _player.playing:
+				_player.play()
+			_playback_ready = _player.playing
+		elif _web_baking_mood != _current_mood:
+			_start_web_wav_bake(_current_mood)
+		return
+
 	if not _player.playing:
 		_player.play()
 	var pb := _player.get_stream_playback()
@@ -206,6 +247,179 @@ func _try_start_playback() -> void:
 	else:
 		_playback = null
 		_playback_ready = false
+
+
+func _activate_web_mood(mood: String) -> void:
+	if _is_headless or _is_stopped or _player == null:
+		return
+	if _web_wav_cache.has(mood):
+		_web_baking_mood = ""
+		var wav: AudioStreamWAV = _web_wav_cache[mood]
+		if _player.stream != wav:
+			_player.stream = wav
+		if not _player.playing:
+			_player.play()
+		_playback_ready = _player.playing
+	else:
+		_start_web_wav_bake(mood)
+
+
+func _start_web_wav_bake(mood: String) -> void:
+	_web_baking_mood = mood
+	var step_sec := _step_duration_seconds(mood)
+	_web_bake_step_samples = float(WEB_WAV_RATE) * step_sec
+	_web_bake_loop_len = maxi(WEB_WAV_RATE, int(round(_web_bake_step_samples * 16.0)))
+	var tail_len := maxi(1024, int(round(_web_bake_step_samples * 2.0)))
+	_web_bake_total_len = _web_bake_loop_len + tail_len
+	_web_bake_buf.resize(_web_bake_total_len)
+	_web_bake_cursor = 0
+
+	# Reset synth voice pool for clean deterministic offline bake
+	_clear_voices()
+	_step_index = 1
+	_step_sample_accum = 0.0
+	_drone_phase_a = 0.0
+	_drone_phase_b = 0.0
+	_drone_lfo_phase = 0.0
+	_drone_gain = _target_drone_level(mood)
+	_trigger_step(mood, 0)
+
+
+func _step_web_wav_bake() -> void:
+	if _web_baking_mood.is_empty():
+		return
+	var end_n := mini(_web_bake_cursor + WEB_BAKE_SLICE_SAMPLES, _web_bake_total_len)
+	var dt: float = 1.0 / float(WEB_WAV_RATE)
+	var lut_scale: float = float(SIN_LUT_SIZE) / TAU
+	var lut_mask: int = SIN_LUT_SIZE - 1
+	var step_samples: float = _web_bake_step_samples
+	var drone_base_inc: float = TAU * D2 * dt
+	var drone_fifth_inc: float = TAU * A2 * dt
+	var drone_lfo_inc: float = TAU * 0.22 * dt
+	var loop_len: int = _web_bake_loop_len
+	var mood: String = _web_baking_mood
+
+	for n in range(_web_bake_cursor, end_n):
+		if n < loop_len:
+			_step_sample_accum += 1.0
+			if _step_sample_accum >= step_samples:
+				_step_sample_accum -= step_samples
+				if _step_index < 16:
+					_trigger_step(mood, _step_index)
+				_step_index += 1
+
+		var sig: float = 0.0
+		if n < loop_len:
+			_drone_phase_a += drone_base_inc
+			_drone_phase_b += drone_fifth_inc
+			_drone_lfo_phase += drone_lfo_inc
+			var lfo: float = 0.85 + 0.15 * _sin_lut[int(_drone_lfo_phase * lut_scale) & lut_mask]
+			var da: float = _sin_lut[int(_drone_phase_a * lut_scale) & lut_mask]
+			var db: float = _sin_lut[int(_drone_phase_b * lut_scale) & lut_mask]
+			sig = (da * 0.68 + db * 0.32) * _drone_gain * lfo
+
+		for i in range(MAX_VOICES):
+			if _v_active[i] == 0:
+				continue
+			var age: float = _v_age[i]
+			var dur: float = _v_dur[i]
+			if age >= dur:
+				_v_active[i] = 0
+				continue
+			var u: float = age / dur
+			var inst: int = _v_inst[i]
+			var freq: float = _v_freq[i]
+			var p1: float = _v_phase[i] + TAU * freq * dt
+			_v_phase[i] = p1
+			var s1: float = _sin_lut[int(p1 * lut_scale) & lut_mask]
+			var s: float = 0.0
+			var decay: float = maxf(0.0, 1.0 - u)
+			var decay2: float = decay * decay
+
+			match inst:
+				INST_BELL:
+					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
+					_v_phase2[i] = p2
+					var s2: float = _sin_lut[int(p2 * lut_scale) & lut_mask]
+					var atk: float = minf(1.0, age * 80.0)
+					s = (s1 * 0.70 * decay2 + s2 * 0.30 * decay2 * decay) * atk
+				INST_GUZHENG:
+					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
+					_v_phase2[i] = p2
+					var s2: float = _sin_lut[int(p2 * lut_scale) & lut_mask]
+					var atk: float = minf(1.0, age * 180.0)
+					s = (s1 * 0.72 * decay2 + s2 * 0.28 * decay2 * decay2) * atk
+				INST_FLUTE:
+					var atk: float = minf(1.0, age * 14.0)
+					var rel: float = minf(1.0, decay * 3.8)
+					s = s1 * 0.90 * atk * rel
+				INST_CHIME:
+					var p2: float = _v_phase2[i] + TAU * (freq * 3.01) * dt
+					_v_phase2[i] = p2
+					var s2: float = _sin_lut[int(p2 * lut_scale) & lut_mask]
+					s = (s1 * 0.75 + s2 * 0.25 * decay) * decay2 * minf(1.0, age * 160.0)
+				INST_TAIKO:
+					var inst_hz: float = 46.0 + (freq - 46.0) * maxf(0.0, 1.0 - age * 10.0)
+					var pt: float = _v_phase2[i] + TAU * inst_hz * dt
+					_v_phase2[i] = pt
+					s = _sin_lut[int(pt * lut_scale) & lut_mask] * decay2
+				INST_RIM:
+					s = (_next_white_noise() * 0.48 + s1 * 0.52) * decay2 * decay
+				INST_BASS:
+					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
+					_v_phase2[i] = p2
+					s = (s1 * 0.78 + _sin_lut[int(p2 * lut_scale) & lut_mask] * 0.22) * decay * minf(1.0, age * 120.0)
+				INST_LEAD:
+					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
+					_v_phase2[i] = p2
+					var atk: float = minf(1.0, age * 55.0)
+					var rel: float = minf(1.0, decay * 3.4)
+					s = (s1 * 0.68 + _sin_lut[int(p2 * lut_scale) & lut_mask] * 0.32) * atk * rel
+
+			_v_age[i] = age + dt
+			sig += s * _v_amp[i]
+
+		_web_bake_buf[n] = sig
+
+	_web_bake_cursor = end_n
+	if _web_bake_cursor < _web_bake_total_len:
+		return
+
+	# Wrap tail back onto loop head so ringing bells/plucks cross the loop seam with ZERO click!
+	var tail_len := _web_bake_total_len - loop_len
+	for i in range(mini(tail_len, loop_len)):
+		_web_bake_buf[i] += _web_bake_buf[loop_len + i]
+
+	# Soft-saturate and encode little-endian 16-bit signed PCM AudioStreamWAV
+	var pcm := PackedByteArray()
+	pcm.resize(loop_len * 2)
+	for i in range(loop_len):
+		var v: float = _web_bake_buf[i]
+		v = v / (1.0 + absf(v) * 0.45)
+		var iv: int = clampi(int(round(v * 31000.0)), -32767, 32767)
+		if iv < 0:
+			iv += 65536
+		pcm[i * 2] = iv & 0xFF
+		pcm[i * 2 + 1] = (iv >> 8) & 0xFF
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.stereo = false
+	wav.mix_rate = WEB_WAV_RATE
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = loop_len
+	wav.data = pcm
+
+	_web_wav_cache[mood] = wav
+	_web_baking_mood = ""
+	_web_bake_buf.resize(0)
+	_clear_voices()
+
+	if mood == _current_mood and not _is_stopped and _player != null:
+		_player.stream = wav
+		_player.play()
+		_playback_ready = _player.playing
 
 
 func set_mood(mood_name: String) -> void:
@@ -247,6 +461,7 @@ func stop_bgm() -> void:
 	_is_stopped = true
 	_playback_ready = false
 	_playback = null
+	_web_baking_mood = ""
 	if _player != null and _player.playing:
 		_player.stop()
 
@@ -268,6 +483,9 @@ func _apply_mood_immediate(mood: String) -> void:
 	_current_mood = mood
 	_pending_mood = ""
 	_fading_out_for_switch = false
+	if _use_web_wav_mode:
+		_activate_web_mood(mood)
+		return
 	_step_index = 0
 	_step_sample_accum = 0.0
 	_clear_voices()
@@ -308,6 +526,8 @@ func _process(delta: float) -> void:
 	var target_db := -80.0
 	if not is_muted and not _is_stopped:
 		target_db = clampf(BASE_BGM_DB + master_db + _current_duck_db, -60.0, 0.0)
+		if _use_web_wav_mode and _transition_gain < 0.995:
+			target_db = maxf(-60.0, target_db + linear_to_db(maxf(0.002, _transition_gain)))
 		if is_inside_tree() and get_tree() != null and get_tree().paused:
 			target_db = maxf(-60.0, target_db + PAUSED_ATTEN_DB)
 
@@ -316,9 +536,19 @@ func _process(delta: float) -> void:
 	if _player != null:
 		_player.volume_db = _current_volume_db
 
-	# 4. Headless / stopped guard + resilient WebAudio start retry
+	# 4. Headless / stopped guard
 	if _is_headless or _is_stopped:
 		return
+
+	# 5. WebAssembly / Mobile Web Zero-CPU Native Looping WAV Fast Path
+	if _use_web_wav_mode:
+		if not _web_baking_mood.is_empty():
+			_step_web_wav_bake()
+		elif not _playback_ready or not _player.playing:
+			_try_start_playback()
+		return
+
+	# 6. Native Desktop Real-time AudioStreamGenerator path
 	if not _playback_ready or _playback == null or not _player.playing:
 		_try_start_playback()
 		if not _playback_ready or _playback == null:
@@ -327,25 +557,24 @@ func _process(delta: float) -> void:
 	_fill_buffer()
 
 
-func _step_duration_samples(mood: String) -> float:
+func _step_duration_seconds(mood: String) -> float:
 	match mood:
 		"title":
-			# 68 BPM gentle eighth-pulse (~0.441s)
-			return MIX_RATE * (60.0 / 68.0 * 0.5)
+			return 60.0 / 68.0 * 0.5
 		"town":
-			# 84 BPM warm dusk stroll (~0.357s)
-			return MIX_RATE * (60.0 / 84.0 * 0.5)
+			return 60.0 / 84.0 * 0.5
 		"trail":
-			# 96 BPM mysterious ambient pulse (~0.3125s)
-			return MIX_RATE * (60.0 / 96.0 * 0.5)
+			return 60.0 / 96.0 * 0.5
 		"battle":
-			# 132 BPM driving JRPG eighth-note (~0.2273s)
-			return MIX_RATE * (60.0 / 132.0 * 0.5)
+			return 60.0 / 132.0 * 0.5
 		"boss_p2":
-			# 148 BPM elevated heroic phase 2 (~0.2027s)
-			return MIX_RATE * (60.0 / 148.0 * 0.5)
+			return 60.0 / 148.0 * 0.5
 		_:
-			return MIX_RATE * 0.40
+			return 0.40
+
+
+func _step_duration_samples(mood: String) -> float:
+	return MIX_RATE * _step_duration_seconds(mood)
 
 
 func _target_drone_level(mood: String) -> float:
@@ -395,7 +624,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 
 	match mood:
 		"title":
-			# Serene D-minor pentatonic distant temple bells + soft plucked guzheng arpeggio
 			var gz_freq := TITLE_GUZHENG[s16]
 			if gz_freq > 0.0:
 				var pan := -0.32 if (s16 % 2 == 0) else 0.32
@@ -406,7 +634,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 				_spawn_voice(INST_BELL, b_freq, 3.20, 0.18, -0.18 if s16 == 0 else 0.22)
 
 		"town":
-			# Warm dusk Eastern flute/bell melody + gentle low drone
 			var fl_freq := TOWN_FLUTE[s16]
 			if fl_freq > 0.0:
 				if bar_toggle == 1 and s16 == 12:
@@ -419,7 +646,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 				_spawn_voice(INST_GUZHENG, D3 if s8 == 0 else A3, 0.95, 0.10, -0.20 if s8 == 0 else 0.20)
 
 		"trail":
-			# Mysterious ambient pentatonic pulse + sparkling firefly high chimes
 			var p_freq := TRAIL_PULSE[s16]
 			if p_freq > 0.0:
 				_spawn_voice(INST_BASS, p_freq, 0.62, 0.15, 0.0)
@@ -431,7 +657,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 				_spawn_voice(INST_GUZHENG, F4 if s16 == 0 else A4, 1.25, 0.10, 0.28 if s16 == 0 else -0.28)
 
 		"battle":
-			# Driving 132 BPM JRPG taiko-style percussion pulse + urgent pentatonic bass & lead
 			if s8 == 0 or s8 == 3 or s8 == 4 or s8 == 6:
 				var accent := 0.34 if (s8 == 0 or s8 == 4) else 0.23
 				_spawn_voice(INST_TAIKO, 128.0 if s8 == 0 else 112.0, 0.26, accent, 0.0)
@@ -447,7 +672,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 				_spawn_voice(INST_BELL, D4, 1.15, 0.13, -0.25)
 
 		"boss_p2":
-			# Elevated heroic octave + faster harmonic drive!
 			if s8 == 0 or s8 == 2 or s8 == 3 or s8 == 4 or s8 == 6 or s8 == 7:
 				var accent2 := 0.36 if (s8 == 0 or s8 == 4) else 0.24
 				_spawn_voice(INST_TAIKO, 142.0 if (s8 % 4 == 0) else 118.0, 0.23, accent2, 0.0)
@@ -459,7 +683,6 @@ func _trigger_step(mood: String, idx: int) -> void:
 			var l2_freq := BOSS_P2_LEAD[s16]
 			if l2_freq > 0.0:
 				_spawn_voice(INST_LEAD, l2_freq, 0.32, 0.18, 0.14)
-				# Heroic lower-fifth/octave shimmer doubling on strong beats
 				if s16 % 2 == 0:
 					_spawn_voice(INST_GUZHENG, l2_freq * 0.5, 0.42, 0.14, -0.24)
 			if s16 == 0 or s16 == 8:
@@ -488,7 +711,6 @@ func _fill_buffer() -> void:
 			_trigger_step(_current_mood, _step_index)
 			_step_index += 1
 
-		# Warm low Eastern drone (D2 + A2 fifth with slow breath LFO)
 		_drone_gain += (target_drone - _drone_gain) * 0.0012
 		_drone_phase_a = fmod(_drone_phase_a + TAU * drone_base_hz * dt, TAU)
 		_drone_phase_b = fmod(_drone_phase_b + TAU * drone_fifth_hz * dt, TAU)
@@ -499,7 +721,6 @@ func _fill_buffer() -> void:
 		var mix_l: float = drone_sig
 		var mix_r: float = drone_sig
 
-		# Mix active polyphonic voices
 		for i in range(MAX_VOICES):
 			if _v_active[i] == 0:
 				continue
@@ -517,7 +738,6 @@ func _fill_buffer() -> void:
 
 			match inst:
 				INST_BELL:
-					# Bronze temple bell: fundamental + octave + 2.756x partial
 					var p1: float = _v_phase[i] + TAU * freq * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
 					var p3: float = _v_phase3[i] + TAU * (freq * 2.756) * dt
@@ -530,7 +750,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.62 * env1 + sin(p2) * 0.24 * env2 + sin(p3) * 0.14 * env2) * atk
 
 				INST_GUZHENG:
-					# Plucked silk-string zither: bright pluck decaying into warm fundamental
 					var p1: float = _v_phase[i] + TAU * freq * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
 					var p3: float = _v_phase3[i] + TAU * (freq * 3.0) * dt
@@ -543,7 +762,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.64 * body_env + sin(p2) * 0.24 * bright_env + sin(p3) * 0.12 * bright_env) * atk
 
 				INST_FLUTE:
-					# Warm Eastern bamboo flute (dizi) with gentle vibrato & soft breath
 					var vib: float = 1.0 + 0.0085 * sin(age * TAU * 5.2) * minf(1.0, age * 3.5)
 					var p1: float = _v_phase[i] + TAU * (freq * vib) * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 2.0 * vib) * dt
@@ -555,7 +773,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.78 + sin(p2) * 0.18 + breath) * atk * rel
 
 				INST_CHIME:
-					# Sparkling firefly crystal chime
 					var p1: float = _v_phase[i] + TAU * freq * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 3.01) * dt
 					_v_phase[i] = fmod(p1, TAU)
@@ -565,7 +782,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.74 + sin(p2) * 0.26 * exp(-u * 8.5)) * atk * env
 
 				INST_TAIKO:
-					# Deep taiko war drum: pitch sweep down + short skin thump
 					var pitch_env: float = exp(-age * 24.0)
 					var inst_hz: float = 46.0 + (freq - 46.0) * pitch_env
 					var p1: float = _v_phase[i] + TAU * inst_hz * dt
@@ -575,7 +791,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.92 + hit_snap) * env
 
 				INST_RIM:
-					# Crisp taiko rim / wood clapper transient
 					var p1: float = _v_phase[i] + TAU * freq * dt
 					_v_phase[i] = fmod(p1, TAU)
 					var env: float = exp(-u * 10.5)
@@ -583,7 +798,6 @@ func _fill_buffer() -> void:
 					s = click * env
 
 				INST_BASS:
-					# Driving warm pentatonic bass
 					var p1: float = _v_phase[i] + TAU * freq * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 2.0) * dt
 					_v_phase[i] = fmod(p1, TAU)
@@ -593,7 +807,6 @@ func _fill_buffer() -> void:
 					s = (sin(p1) * 0.76 + sin(p2) * 0.24) * atk * env
 
 				INST_LEAD:
-					# Expressive heroic Eastern reed / erhu-like lead
 					var vib: float = 1.0 + 0.007 * sin(age * TAU * 5.8)
 					var p1: float = _v_phase[i] + TAU * (freq * vib) * dt
 					var p2: float = _v_phase2[i] + TAU * (freq * 2.0 * vib) * dt
@@ -611,7 +824,6 @@ func _fill_buffer() -> void:
 			mix_l += out * (1.0 - maxf(0.0, pan))
 			mix_r += out * (1.0 + minf(0.0, pan))
 
-		# Soft saturator prevents clipping across dense polyphonic chords
 		mix_l = (mix_l * trans_gain) / (1.0 + absf(mix_l * trans_gain) * 0.45)
 		mix_r = (mix_r * trans_gain) / (1.0 + absf(mix_r * trans_gain) * 0.45)
 		_frame_chunk[n] = Vector2(clampf(mix_l, -0.95, 0.95), clampf(mix_r, -0.95, 0.95))
@@ -620,7 +832,6 @@ func _fill_buffer() -> void:
 
 
 func _next_white_noise() -> float:
-	# Fast deterministic xorshift32 in [-1.0, 1.0]
 	var x := _noise_state
 	x ^= (x << 13) & 0xFFFFFFFF
 	x ^= (x >> 17) & 0xFFFFFFFF

@@ -131,7 +131,7 @@ func _spawn_rain_streaks() -> void:
 	var speed_min := 8.8 if _biome != "title" else 6.8
 	var speed_max := 12.6 if _biome != "title" else 9.6
 
-	var streak_count: int = 16 if _is_mobile_web() else RAIN_STREAK_COUNT
+	var streak_count: int = 10 if _is_mobile_web() else RAIN_STREAK_COUNT
 	for i in range(streak_count):
 		var mi := MeshInstance3D.new()
 		mi.name = "RainNeedle_%02d" % i
@@ -262,7 +262,7 @@ func _spawn_ground_mist_sheets() -> void:
 	var span_z := (_bounds_max.z - _bounds_min.z) * 0.74
 	var center_z := (_bounds_min.z + _bounds_max.z) * 0.5
 
-	var mist_count: int = 2 if _is_mobile_web() else MIST_SHEET_COUNT
+	var mist_count: int = 1 if _is_mobile_web() else MIST_SHEET_COUNT
 	for i in range(mist_count):
 		var mi := MeshInstance3D.new()
 		mi.name = "GroundMistSheet_%02d" % i
@@ -340,8 +340,9 @@ func _spawn_drifting_embers() -> void:
 		_:
 			ghost_ratio = 0.44
 
-	for i in range(EMBER_COUNT):
-		var is_ghost := (float(i) / float(EMBER_COUNT)) < ghost_ratio
+	var ember_count: int = 6 if _is_mobile_web() else EMBER_COUNT
+	for i in range(ember_count):
+		var is_ghost := (float(i) / float(ember_count)) < ghost_ratio
 		var mi := MeshInstance3D.new()
 		mi.name = "Ember_%02d" % i
 		mi.mesh = ember_mesh
@@ -876,42 +877,44 @@ func _process(delta: float) -> void:
 	var reduced := _is_reduced_motion()
 	_elapsed += dt * (0.35 if reduced else 1.0)
 
-	# 1. Animate 42 slanted twilight rain streaks
-	var rain_mult := 0.28 if reduced else 1.0
-	if _rain_mat != null:
-		_rain_mat.albedo_color.a = 0.18 if reduced else (0.30 if _biome == "title" or _biome == "sanctum" else 0.34)
+	# 1. Animate slanted twilight rain streaks (skip completely when hidden in Morning Dawn!)
+	if _rain_root.visible and not _rain_streaks.is_empty():
+		var rain_mult := 0.28 if reduced else 1.0
+		if _rain_mat != null:
+			_rain_mat.albedo_color.a = 0.18 if reduced else (0.30 if _biome == "title" or _biome == "sanctum" else 0.34)
 
-	for s in _rain_streaks:
-		var mi: MeshInstance3D = s["node"]
-		if not is_instance_valid(mi):
-			continue
-		var spd: float = float(s["speed"]) * rain_mult
-		mi.position.y -= spd * dt
-		mi.position.x -= float(s["wind_x"]) * rain_mult * dt
-		mi.position.z += float(s["wind_z"]) * rain_mult * dt
-		if mi.position.y < _bounds_min.y - 0.3:
-			mi.position.y = _bounds_max.y + _rng.randf_range(0.0, 1.2)
-			mi.position.x = _rng.randf_range(_bounds_min.x, _bounds_max.x + 2.0)
-			mi.position.z = _rng.randf_range(_bounds_min.z, _bounds_max.z)
-		elif mi.position.x < _bounds_min.x - 1.5:
-			mi.position.x = _bounds_max.x + 1.0
+		for s in _rain_streaks:
+			var mi: MeshInstance3D = s["node"]
+			if not is_instance_valid(mi):
+				continue
+			var spd: float = float(s["speed"]) * rain_mult
+			mi.position.y -= spd * dt
+			mi.position.x -= float(s["wind_x"]) * rain_mult * dt
+			mi.position.z += float(s["wind_z"]) * rain_mult * dt
+			if mi.position.y < _bounds_min.y - 0.3:
+				mi.position.y = _bounds_max.y + _rng.randf_range(0.0, 1.2)
+				mi.position.x = _rng.randf_range(_bounds_min.x, _bounds_max.x + 2.0)
+				mi.position.z = _rng.randf_range(_bounds_min.z, _bounds_max.z)
+			elif mi.position.x < _bounds_min.x - 1.5:
+				mi.position.x = _bounds_max.x + 1.0
 
-	# 1b. Animate 14 expanding raindrop puddle ripple rings (pauses/slows under reduced_motion)
-	var ripple_mult := 0.14 if reduced else 1.0
-	for r in _ripples:
-		var rmi: MeshInstance3D = r["node"]
-		var rmat: StandardMaterial3D = r["mat"]
-		if not is_instance_valid(rmi):
-			continue
-		var cyc: float = fposmod(float(r["cycle"]) + dt * float(r["speed"]) * ripple_mult, 1.0)
-		r["cycle"] = cyc
-		var max_sc: float = float(r["max_scale"])
-		var cur_r: float = lerpf(0.22, max_sc, cyc)
-		rmi.scale = Vector3(cur_r, 0.06, cur_r)
-		var fade_in := clampf(cyc / 0.18, 0.0, 1.0)
-		var fade_out := clampf((1.0 - cyc) / 0.82, 0.0, 1.0)
-		var bcol: Color = r["base_color"]
-		rmat.albedo_color = Color(bcol.r, bcol.g, bcol.b, bcol.a * fade_in * fade_out * (0.60 if reduced else 1.0))
+	# 1b. Animate expanding raindrop puddle ripple rings (skip when hidden)
+	if _ripple_root.visible and not _ripples.is_empty():
+		var ripple_mult := 0.14 if reduced else 1.0
+		for r in _ripples:
+			var rmi: MeshInstance3D = r["node"]
+			var rmat: StandardMaterial3D = r["mat"]
+			if not is_instance_valid(rmi):
+				continue
+			var cyc: float = fposmod(float(r["cycle"]) + dt * float(r["speed"]) * ripple_mult, 1.0)
+			r["cycle"] = cyc
+			var max_sc: float = float(r["max_scale"])
+			var cur_r: float = lerpf(0.22, max_sc, cyc)
+			rmi.scale = Vector3(cur_r, 0.06, cur_r)
+			var fade_in := clampf(cyc / 0.18, 0.0, 1.0)
+			var fade_out := clampf((1.0 - cyc) / 0.82, 0.0, 1.0)
+			var bcol: Color = r["base_color"]
+			rmat.albedo_color = Color(bcol.r, bcol.g, bcol.b, bcol.a * fade_in * fade_out * (0.60 if reduced else 1.0))
 
 	# 1c. Animate 6 drifting low-lying translucent ground mist sheets
 	var mist_mult := 0.24 if reduced else 1.0

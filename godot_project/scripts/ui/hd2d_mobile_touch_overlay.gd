@@ -233,6 +233,8 @@ func set_capture_hidden(hidden: bool) -> void:
 
 
 func set_overworld_active(active: bool) -> void:
+	if _overworld_enabled == active:
+		return
 	_overworld_enabled = active
 	if not active:
 		_release_all_directions()

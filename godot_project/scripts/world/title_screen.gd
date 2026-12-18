@@ -248,33 +248,37 @@ func _build_diorama() -> void:
 	for lp in lantern_coords:
 		add_child(_build_stone_lantern_prop(lp, 1.0, not is_mob))
 
-	# Warm study window, bridge & tower belfry glows (hero shadow-casting warm pools)
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0, not is_mob))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.4, -4.2), Color(0.98, 0.42, 0.24), 2.8, 10.5, false))
-	add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 2.2, 1.5), Color(1.0, 0.54, 0.26), 2.6, 8.4, not is_mob))
+	# Warm study window, bridge & tower belfry glows (mobile caps to 1 broad warm OmniLight3D for 60fps!)
+	if is_mob:
+		add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(1.8, 3.2, 0.2), Color(1.0, 0.62, 0.28), 2.8, 13.5, false))
+	else:
+		add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(5.0, 2.2, -1.0), Color(1.0, 0.62, 0.28), 3.0, 9.0, true))
+		add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 5.4, -4.2), Color(0.98, 0.42, 0.24), 2.8, 10.5, false))
+		add_child(HD2DSceneHelpers.make_warm_lantern_light(Vector3(-1.4, 2.2, 1.5), Color(1.0, 0.54, 0.26), 2.6, 8.4, true))
 
-	# 2 Volumetric Light Shafts (Warm Study Glow + Moonbeam over Arched Bridge)
-	var study_beam := HD2DSceneHelpers.spawn_volumetric_beam(
-		Vector3(4.6, 2.9, -1.0),
-		Color(1.0, 0.68, 0.30, 0.14),
-		0.38,
-		2.5,
-		5.8,
-		Vector3(14.0, 0.0, -20.0)
-	)
-	study_beam.name = "TitleStudyVolumetricBeam"
-	add_child(study_beam)
+	# 2 Volumetric Light Shafts (desktop only: avoids large transparent overdraw on mobile TBDR GPUs)
+	if not is_mob:
+		var study_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+			Vector3(4.6, 2.9, -1.0),
+			Color(1.0, 0.68, 0.30, 0.14),
+			0.38,
+			2.5,
+			5.8,
+			Vector3(14.0, 0.0, -20.0)
+		)
+		study_beam.name = "TitleStudyVolumetricBeam"
+		add_child(study_beam)
 
-	var bridge_beam := HD2DSceneHelpers.spawn_volumetric_beam(
-		Vector3(-1.4, 4.2, 1.2),
-		Color(0.68, 0.80, 0.98, 0.10),
-		0.55,
-		3.1,
-		8.4,
-		Vector3(10.0, 0.0, 16.0)
-	)
-	bridge_beam.name = "TitleBridgeMoonbeam"
-	add_child(bridge_beam)
+		var bridge_beam := HD2DSceneHelpers.spawn_volumetric_beam(
+			Vector3(-1.4, 4.2, 1.2),
+			Color(0.68, 0.80, 0.98, 0.10),
+			0.55,
+			3.1,
+			8.4,
+			Vector3(10.0, 0.0, 16.0)
+		)
+		bridge_beam.name = "TitleBridgeMoonbeam"
+		add_child(bridge_beam)
 
 	# 7. Unobstructed Hero Cameos flanking the centered menu on East Courtyard & West Bank
 	var wang := HD2DAnimatedActor.create_from_frames("res://assets/sprites/animated/wang_sheng_frames.tres", 0.0088, 2.20)
@@ -394,7 +398,7 @@ func _build_ui() -> void:
 	crest_sb.content_margin_top = 24
 	crest_sb.content_margin_bottom = 24
 	crest_sb.shadow_color = Color(0.02, 0.02, 0.05, 0.65)
-	crest_sb.shadow_size = 18
+	crest_sb.shadow_size = 0 if _is_mobile_web() else 18
 	_crest_panel.add_theme_stylebox_override("panel", crest_sb)
 	_crest_panel.anchor_left = 0.5
 	_crest_panel.anchor_right = 0.5

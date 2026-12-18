@@ -39,17 +39,26 @@ static func enforce_matte_nearest_recursive(node: Node) -> void:
 						sm = _matte_mat_cache[src_rid]
 					else:
 						sm = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-						# HD2D-MAT-01 + v7.2 Selective Wetness PBR (cached by RID, zero string-name hacks!)
+						# HD2D-MAT-01 + v7.5 Mobile WebGL2 1-Sample Albedo Fast Path (zero normal/ao/roughness stalls on phone GPUs)
 						sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 						sm.metallic = 0.0
-						if sm.roughness_texture == null:
-							sm.roughness = maxf(0.92, sm.roughness)
+						if is_mobile_web():
+							sm.normal_enabled = false
+							sm.normal_texture = null
+							sm.roughness_texture = null
+							sm.ao_enabled = false
+							sm.ao_texture = null
+							sm.roughness = 0.96
 							sm.metallic_specular = 0.04
 						else:
-							sm.roughness = 1.0
-							sm.metallic_specular = 0.42
-						if sm.normal_enabled:
-							sm.normal_scale = maxf(1.25, sm.normal_scale)
+							if sm.roughness_texture == null:
+								sm.roughness = maxf(0.92, sm.roughness)
+								sm.metallic_specular = 0.04
+							else:
+								sm.roughness = 1.0
+								sm.metallic_specular = 0.42
+							if sm.normal_enabled:
+								sm.normal_scale = maxf(1.25, sm.normal_scale)
 						var is_cutout := (
 							sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
 							or sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -82,6 +91,14 @@ static func make_matte_ground_material(
 	var tex := load_pixel_texture(tex_res_path)
 	if tex != null:
 		mat.albedo_texture = tex
+
+	if is_mobile_web():
+		mat.roughness = 0.96
+		mat.metallic = 0.0
+		mat.metallic_specular = 0.04
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.uv1_scale = uv_repeat
+		return mat
 
 	var stem := tex_res_path.get_basename()
 	var norm_path := stem + "_normal.png"
