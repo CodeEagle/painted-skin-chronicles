@@ -92,19 +92,15 @@ func _has_save_file() -> bool:
 
 func _build_diorama() -> void:
 	var is_mob := _is_mobile_web()
-	# 1. Atmospheric Gothic Rainy Dusk WorldEnvironment (Gurney muted ink-slate gamut + warm lantern accents)
+	# 1. Atmospheric Gothic Rainy Dusk WorldEnvironment (full fog, glow & shadows on BOTH Desktop & Mobile!)
 	var we := HD2DSceneHelpers.build_hd2d_environment(false)
-	if is_mob:
-		we.environment.glow_enabled = false
-		we.environment.fog_enabled = false
-		we.environment.ambient_light_energy = 0.66
 	add_child(we)
 
 	var moon := DirectionalLight3D.new()
 	moon.name = "MoonlightKey"
 	moon.light_color = Color(0.76, 0.80, 0.86)
 	moon.light_energy = 0.78
-	moon.shadow_enabled = not is_mob
+	moon.shadow_enabled = true
 	moon.rotation_degrees = Vector3(-44.0, 32.0, 0.0)
 	add_child(moon)
 

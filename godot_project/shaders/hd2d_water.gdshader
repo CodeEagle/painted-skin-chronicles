@@ -41,9 +41,9 @@ void fragment() {
 	base_col += mix(vec3(0.75, 0.86, 1.0), lantern_reflect_color.rgb, warm_band) * sparkle * 0.85;
 
 	ALBEDO = base_col;
-	ROUGHNESS = 0.18;
-	METALLIC = 0.08;
-	SPECULAR = 0.72;
-	EMISSION = lantern_reflect_color.rgb * (sparkle * 0.55 + warm_band * smoothstep(0.78, 0.96, ripple) * 0.18);
+	ROUGHNESS = 0.28;
+	METALLIC = 0.05;
+	SPECULAR = 0.48;
+	EMISSION = lantern_reflect_color.rgb * (sparkle * 0.22 + warm_band * smoothstep(0.80, 0.96, ripple) * 0.10);
 	ALPHA = deep_color.a;
 }

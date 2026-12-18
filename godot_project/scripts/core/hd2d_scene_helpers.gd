@@ -42,23 +42,14 @@ static func enforce_matte_nearest_recursive(node: Node) -> void:
 						# HD2D-MAT-01 + v7.5 Mobile WebGL2 1-Sample Albedo Fast Path (zero normal/ao/roughness stalls on phone GPUs)
 						sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 						sm.metallic = 0.0
-						if is_mobile_web():
-							sm.normal_enabled = false
-							sm.normal_texture = null
-							sm.roughness_texture = null
-							sm.ao_enabled = false
-							sm.ao_texture = null
-							sm.roughness = 0.96
+						if sm.roughness_texture == null:
+							sm.roughness = maxf(0.92, sm.roughness)
 							sm.metallic_specular = 0.04
 						else:
-							if sm.roughness_texture == null:
-								sm.roughness = maxf(0.92, sm.roughness)
-								sm.metallic_specular = 0.04
-							else:
-								sm.roughness = 1.0
-								sm.metallic_specular = 0.42
-							if sm.normal_enabled:
-								sm.normal_scale = maxf(1.25, sm.normal_scale)
+							sm.roughness = 1.0
+							sm.metallic_specular = 0.42
+						if sm.normal_enabled:
+							sm.normal_scale = maxf(1.25, sm.normal_scale)
 						var is_cutout := (
 							sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA
 							or sm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -91,14 +82,6 @@ static func make_matte_ground_material(
 	var tex := load_pixel_texture(tex_res_path)
 	if tex != null:
 		mat.albedo_texture = tex
-
-	if is_mobile_web():
-		mat.roughness = 0.96
-		mat.metallic = 0.0
-		mat.metallic_specular = 0.04
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		mat.uv1_scale = uv_repeat
-		return mat
 
 	var stem := tex_res_path.get_basename()
 	var norm_path := stem + "_normal.png"
@@ -147,15 +130,15 @@ static func make_morning_dawn_sky() -> Sky:
 	## telephoto diorama cameras always see luminous blue-white dawn sky behind skylines.
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
-	mat.sky_top_color = Color(0.14, 0.24, 0.48)
-	mat.sky_horizon_color = Color(0.46, 0.56, 0.72)
-	mat.sky_curve = 0.32
-	mat.sky_energy_multiplier = 0.82
-	mat.ground_horizon_color = Color(0.42, 0.52, 0.68)
-	mat.ground_bottom_color = Color(0.16, 0.26, 0.46)
+	mat.sky_top_color = Color(0.14, 0.24, 0.44)
+	mat.sky_horizon_color = Color(0.46, 0.55, 0.68)
+	mat.sky_curve = 0.34
+	mat.sky_energy_multiplier = 0.86
+	mat.ground_horizon_color = Color(0.38, 0.46, 0.58)
+	mat.ground_bottom_color = Color(0.16, 0.22, 0.34)
 	mat.ground_curve = 0.26
-	mat.sun_angle_max = 24.0
-	mat.sun_curve = 0.18
+	mat.sun_angle_max = 22.0
+	mat.sun_curve = 0.20
 	sky.sky_material = mat
 	return sky
 
@@ -167,16 +150,16 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 		env.background_mode = Environment.BG_SKY
 		env.sky = make_morning_dawn_sky()
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_sky_contribution = 0.30
-		env.ambient_light_color = Color(0.46, 0.54, 0.68)
-		env.ambient_light_energy = 0.62
+		env.ambient_light_sky_contribution = 0.24
+		env.ambient_light_color = Color(0.60, 0.52, 0.38)
+		env.ambient_light_energy = 0.50
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 1.06
+		env.tonemap_exposure = 0.98
 
 		env.adjustment_enabled = true
-		env.adjustment_brightness = 1.02
-		env.adjustment_contrast = 1.12
-		env.adjustment_saturation = 1.14
+		env.adjustment_brightness = 1.01
+		env.adjustment_contrast = 1.07
+		env.adjustment_saturation = 1.15
 
 		if not OS.has_feature("web"):
 			env.ssao_enabled = true
@@ -184,22 +167,19 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 			env.ssao_intensity = 1.35
 			env.ssao_power = 1.35
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.0022
-			env.volumetric_fog_albedo = Color(0.32, 0.42, 0.58)
+			env.volumetric_fog_density = 0.0024
+			env.volumetric_fog_albedo = Color(0.38, 0.42, 0.50)
 			env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
 			env.volumetric_fog_anisotropy = 0.55
 
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.30, 0.40, 0.58)
-		env.fog_density = 0.0020
-		env.fog_aerial_perspective = 0.16
+		env.fog_light_color = Color(0.36, 0.40, 0.48)
+		env.fog_density = 0.0042
+		env.fog_aerial_perspective = 0.18
 		env.glow_enabled = true
-		env.glow_intensity = 0.42
-		env.glow_bloom = 0.14
-		env.glow_hdr_threshold = 1.18
-		if is_mobile_web():
-			env.glow_enabled = false
-			env.fog_enabled = false
+		env.glow_intensity = 0.34
+		env.glow_bloom = 0.11
+		env.glow_hdr_threshold = 1.15
 		we.environment = env
 		return we
 
@@ -234,12 +214,9 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 	env.fog_light_color = Color(0.16, 0.20, 0.26) if not is_boss_sanctum else Color(0.09, 0.18, 0.20)
 	env.fog_density = 0.013 if not is_boss_sanctum else 0.017
 	env.glow_enabled = true
-	env.glow_intensity = 0.62
-	env.glow_bloom = 0.20
-	env.glow_hdr_threshold = 1.05
-	if is_mobile_web():
-		env.glow_enabled = false
-		env.fog_enabled = false
+	env.glow_intensity = 0.52
+	env.glow_bloom = 0.16
+	env.glow_hdr_threshold = 1.08
 	we.environment = env
 	return we
 
@@ -253,12 +230,12 @@ static func spawn_morning_sky_backdrop(
 	var w := 256
 	var h := 128
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var zenith_col := Color(0.20, 0.34, 0.62)
-	var mid_sky_col := Color(0.36, 0.50, 0.74)
-	var horizon_col := Color(0.62, 0.72, 0.84)
-	var cloud_lit := Color(0.86, 0.89, 0.92)
-	var cloud_warm := Color(0.84, 0.81, 0.76)
-	var cloud_shad := Color(0.46, 0.56, 0.72)
+	var zenith_col := Color(0.15, 0.25, 0.46)
+	var mid_sky_col := Color(0.34, 0.46, 0.66)
+	var horizon_col := Color(0.58, 0.66, 0.78)
+	var cloud_lit := Color(0.86, 0.88, 0.90)
+	var cloud_warm := Color(0.84, 0.78, 0.68)
+	var cloud_shad := Color(0.42, 0.52, 0.66)
 
 	# Multi-layered sunlit cumulus cloud puffs across upper-center & horizon band
 	var cloud_puffs: Array[Vector4] = [

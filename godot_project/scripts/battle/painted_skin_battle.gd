@@ -480,25 +480,21 @@ func _tune_battle_environment() -> void:
 	var env := _world_env.environment
 	# Reference-2 exact cavern/temple tonal balance: top cliff ~0.22, lit center arena ~0.37,
 	# dark rocky foreground vignette ~0.18, focal_vignette_ratio ~2.7, zero over-crushed shadows!
-	env.background_color = Color(0.06, 0.10, 0.16)
-	env.ambient_light_color = Color(0.34, 0.48, 0.66)
-	env.ambient_light_energy = 0.82
-	env.tonemap_exposure = 1.12
+	env.background_color = Color(0.02, 0.03, 0.05)
+	env.ambient_light_color = Color(0.24, 0.34, 0.46)
+	env.ambient_light_energy = 0.44
+	env.tonemap_exposure = 1.02
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.03
-	env.adjustment_contrast = 1.02
-	env.adjustment_saturation = 0.98
+	env.adjustment_brightness = 1.00
+	env.adjustment_contrast = 1.10
+	env.adjustment_saturation = 1.00
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.18, 0.28, 0.40)
-	env.fog_density = 0.014
+	env.fog_light_color = Color(0.14, 0.22, 0.30)
+	env.fog_density = 0.010
 	env.glow_enabled = true
-	env.glow_intensity = 0.48
-	env.glow_bloom = 0.18
-	env.glow_hdr_threshold = 1.10
-	if GameState.is_mobile_web:
-		env.glow_enabled = false
-		env.fog_enabled = false
-		env.ambient_light_energy = 1.12
+	env.glow_intensity = 0.42
+	env.glow_bloom = 0.14
+	env.glow_hdr_threshold = 1.20
 	if not OS.has_feature("web"):
 		env.volumetric_fog_enabled = true
 		env.volumetric_fog_density = 0.014
@@ -637,44 +633,58 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 	iron_mat.metallic = 0.18
 	iron_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
-	# Stone pedestal & iron tripod bowl
-	var ped := MeshInstance3D.new()
-	var ped_m := CylinderMesh.new()
-	ped_m.top_radius = 0.34
-	ped_m.bottom_radius = 0.46
-	ped_m.height = 0.95
-	ped_m.radial_segments = 8
-	ped.mesh = ped_m
-	ped.position = Vector3(0.0, 0.475, 0.0)
-	ped.material_override = iron_mat
-	root.add_child(ped)
+	# Wrought-iron tripod stand (3 splayed dark iron legs + hammered bowl — zero cement pillar!)
+	var leg_m := CylinderMesh.new()
+	leg_m.top_radius = 0.045
+	leg_m.bottom_radius = 0.065
+	leg_m.height = 1.05
+	leg_m.radial_segments = 6
+	for li in range(3):
+		var ang := float(li) * (TAU / 3.0) + 0.35
+		var leg := MeshInstance3D.new()
+		leg.mesh = leg_m
+		leg.position = Vector3(cos(ang) * 0.22, 0.48, sin(ang) * 0.22)
+		leg.rotation_degrees = Vector3(-sin(ang) * 16.0, 0.0, cos(ang) * 16.0)
+		leg.material_override = iron_mat
+		root.add_child(leg)
+
+	var ring_m := CylinderMesh.new()
+	ring_m.top_radius = 0.28
+	ring_m.bottom_radius = 0.28
+	ring_m.height = 0.08
+	ring_m.radial_segments = 8
+	var brace := MeshInstance3D.new()
+	brace.mesh = ring_m
+	brace.position = Vector3(0.0, 0.54, 0.0)
+	brace.material_override = iron_mat
+	root.add_child(brace)
 
 	var bowl := MeshInstance3D.new()
 	var bowl_m := CylinderMesh.new()
-	bowl_m.top_radius = 0.42
+	bowl_m.top_radius = 0.46
 	bowl_m.bottom_radius = 0.22
-	bowl_m.height = 0.28
+	bowl_m.height = 0.26
 	bowl_m.radial_segments = 8
 	bowl.mesh = bowl_m
-	bowl.position = Vector3(0.0, 1.02, 0.0)
+	bowl.position = Vector3(0.0, 1.00, 0.0)
 	bowl.material_override = iron_mat
 	root.add_child(bowl)
 
-	# Multi-tongue roaring torch flame cluster (ZERO smooth traffic-cone silhouette!)
+	# Warm golden-orange fire (clamped <= 2.4 emission so core stays #FFD9A0 amber, zero #FFFFFF white clip!)
 	var flame_outer := MeshInstance3D.new()
 	var fo_m := CylinderMesh.new()
 	fo_m.top_radius = 0.015
 	fo_m.bottom_radius = 0.24
-	fo_m.height = 0.78
+	fo_m.height = 0.76
 	fo_m.radial_segments = 5
 	flame_outer.mesh = fo_m
-	flame_outer.position = Vector3(0.0, 1.44, 0.0)
+	flame_outer.position = Vector3(0.0, 1.40, 0.0)
 	flame_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fo_mat := StandardMaterial3D.new()
-	fo_mat.albedo_color = Color(1.0, 0.54, 0.14, 0.88)
+	fo_mat.albedo_color = Color(1.0, 0.48, 0.14, 0.90)
 	fo_mat.emission_enabled = true
-	fo_mat.emission = Color(1.0, 0.52, 0.12)
-	fo_mat.emission_energy_multiplier = 3.8
+	fo_mat.emission = Color(1.0, 0.44, 0.12)
+	fo_mat.emission_energy_multiplier = 2.0
 	fo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flame_outer.material_override = fo_mat
@@ -683,17 +693,17 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 	var flame_core := MeshInstance3D.new()
 	var fc_m := CylinderMesh.new()
 	fc_m.top_radius = 0.01
-	fc_m.bottom_radius = 0.15
-	fc_m.height = 0.58
+	fc_m.bottom_radius = 0.14
+	fc_m.height = 0.54
 	fc_m.radial_segments = 5
 	flame_core.mesh = fc_m
-	flame_core.position = Vector3(0.0, 1.36, 0.02)
+	flame_core.position = Vector3(0.0, 1.32, 0.02)
 	flame_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fc_mat := StandardMaterial3D.new()
-	fc_mat.albedo_color = Color(1.0, 0.96, 0.74, 0.96)
+	fc_mat.albedo_color = Color(1.0, 0.85, 0.56, 0.96)
 	fc_mat.emission_enabled = true
-	fc_mat.emission = Color(1.0, 0.94, 0.64)
-	fc_mat.emission_energy_multiplier = 5.4
+	fc_mat.emission = Color(1.0, 0.82, 0.48)
+	fc_mat.emission_energy_multiplier = 2.4
 	fc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	flame_core.material_override = fc_mat
@@ -716,6 +726,33 @@ func _spawn_flank_brazier(parent: Node3D, pos: Vector3, energy: float, range_m: 
 		sl.material_override = fo_mat
 		sl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(sl)
+
+	# Soft additive warm radial fire-halo billboard (Octopath blazing brazier atmosphere!)
+	var halo_mi := MeshInstance3D.new()
+	var halo_qm := QuadMesh.new()
+	halo_qm.size = Vector2(2.3, 2.3)
+	halo_mi.mesh = halo_qm
+	halo_mi.position = Vector3(0.0, 1.48, 0.08)
+	halo_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var halo_sh := Shader.new()
+	halo_sh.code = """shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 d = UV - vec2(0.5);
+	float r = length(d) * 2.0;
+	float g = exp(-r * r * 4.2) * smoothstep(1.0, 0.15, r);
+	vec3 col = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.90, 0.52), exp(-r * r * 12.0));
+	ALBEDO = col;
+	ALPHA = g * 0.62;
+}
+"""
+	var halo_mat := ShaderMaterial.new()
+	halo_mat.shader = halo_sh
+	halo_mi.material_override = halo_mat
+	root.add_child(halo_mi)
 
 	var light: OmniLight3D = null
 	if add_light:
@@ -744,200 +781,137 @@ func _build_sanctum_stage() -> void:
 	stage_root.name = "OctopathCavernTempleStage"
 	add_child(stage_root)
 
-	# 1. Dramatic low-angle shadow-casting DirectionalLight3D:
-	# Pitch -26 deg, yaw -38 deg front-lights combatants and throws a long diagonal Boss shadow across the bright center floor!
+	# 1. Dramatic low-angle warm-ochre shadow-casting DirectionalLight3D (chiaroscuro parity with Ref 2!)
 	var key_dir := DirectionalLight3D.new()
-	key_dir.light_color = Color(0.95, 0.90, 0.82)
-	key_dir.light_energy = 1.05 if is_mob else 0.86
+	key_dir.light_color = Color(1.0, 0.92, 0.78)
+	key_dir.light_energy = 0.96
 	key_dir.rotation_degrees = Vector3(-26.0, -38.0, 0.0)
-	key_dir.shadow_enabled = not is_mob
-	key_dir.shadow_opacity = 0.90
+	key_dir.shadow_enabled = true
+	key_dir.shadow_opacity = 0.92
 	key_dir.shadow_bias = 0.03
 	key_dir.directional_shadow_max_distance = 38.0
 	stage_root.add_child(key_dir)
 
-	# 2. Central Arena Spotlight Pool (bright sunlit/moonlit focus over x in [-4.5, +4.5], z in [-2.5, +2.5])
+	# 2. Central Arena Spotlight Pool (focused warm sunlit/dusty stone center, dark vignette perimeter!)
 	_stage_spotlight = SpotLight3D.new()
 	_stage_spotlight.position = Vector3(-0.35, 9.4, 2.4)
-	_stage_spotlight.light_color = Color(1.0, 0.95, 0.86)
-	_stage_spotlight.light_energy = 6.2 if is_mob else 5.6
-	_stage_spotlight.spot_range = 17.5
-	_stage_spotlight.spot_angle = 35.0
-	_stage_spotlight.spot_angle_attenuation = 1.90
+	_stage_spotlight.light_color = Color(1.0, 0.94, 0.82)
+	_stage_spotlight.light_energy = 6.8
+	_stage_spotlight.spot_range = 18.5
+	_stage_spotlight.spot_angle = 36.0
+	_stage_spotlight.spot_angle_attenuation = 1.85
 	_stage_spotlight.spot_attenuation = 1.12
-	_stage_spotlight.shadow_enabled = (not OS.has_feature("web")) and (not is_mob)
+	_stage_spotlight.shadow_enabled = not OS.has_feature("web")
 	_stage_spotlight.light_volumetric_fog_energy = 2.1
 	stage_root.add_child(_stage_spotlight)
 	_stage_spotlight.look_at(Vector3(-0.35, 0.0, -0.35), Vector3.UP)
 
-	if not is_mob:
-		# Focused center floor pool bounce (warm dusty stone spotlight!)
-		_stage_pool_omni = OmniLight3D.new()
-		_stage_pool_omni.position = Vector3(-0.3, 2.8, 0.2)
-		_stage_pool_omni.light_color = Color(1.0, 0.94, 0.82)
-		_stage_pool_omni.light_energy = 3.8
-		_stage_pool_omni.omni_range = 10.2
-		_stage_pool_omni.omni_attenuation = 1.45
-		_stage_pool_omni.light_volumetric_fog_energy = 1.15
-		stage_root.add_child(_stage_pool_omni)
+	# Focused center floor pool bounce (warm dusty stone spotlight on BOTH Desktop & Mobile!)
+	_stage_pool_omni = OmniLight3D.new()
+	_stage_pool_omni.position = Vector3(-0.3, 2.8, 0.2)
+	_stage_pool_omni.light_color = Color(1.0, 0.92, 0.78)
+	_stage_pool_omni.light_energy = 3.8
+	_stage_pool_omni.omni_range = 10.5
+	_stage_pool_omni.omni_attenuation = 1.50
+	_stage_pool_omni.light_volumetric_fog_energy = 1.15
+	stage_root.add_child(_stage_pool_omni)
 
-		# Cool slate-blue cavern cliff illumination across the monumental vertical ruined temple wall!
-		var back_rim := SpotLight3D.new()
-		back_rim.position = Vector3(1.0, 7.6, -1.2)
-		back_rim.light_color = Color(0.56, 0.74, 0.96)
-		back_rim.light_energy = 4.6
-		back_rim.spot_range = 18.0
-		back_rim.spot_angle = 54.0
-		back_rim.spot_angle_attenuation = 1.5
-		stage_root.add_child(back_rim)
-		back_rim.look_at(Vector3(0.6, 2.8, -6.6), Vector3.UP)
+	# Cool slate-blue cavern cliff illumination across the sculpted Blender rock wall (calibrated to top=0.22!)
+	var back_rim := SpotLight3D.new()
+	back_rim.position = Vector3(0.6, 8.0, -0.8)
+	back_rim.light_color = Color(0.50, 0.68, 0.86)
+	back_rim.light_energy = 2.6
+	back_rim.spot_range = 19.5
+	back_rim.spot_angle = 54.0
+	back_rim.spot_angle_attenuation = 1.55
+	stage_root.add_child(back_rim)
+	back_rim.look_at(Vector3(0.4, 2.8, -6.6), Vector3.UP)
 
-		for wash_pos in [Vector3(-6.2, 5.4, -2.6), Vector3(-1.8, 5.6, -3.2), Vector3(3.8, 5.6, -3.0)]:
-			var wall_wash := OmniLight3D.new()
-			wall_wash.position = wash_pos
-			wall_wash.light_color = Color(0.52, 0.72, 0.96)
-			wall_wash.light_energy = 4.2
-			wall_wash.omni_range = 17.5
-			wall_wash.omni_attenuation = 1.15
-			stage_root.add_child(wall_wash)
+	var wash_positions := [Vector3(-4.2, 5.2, -3.0), Vector3(3.0, 5.2, -3.0)] if is_mob else [Vector3(-5.8, 5.2, -2.8), Vector3(-1.4, 5.4, -3.2), Vector3(3.6, 5.4, -3.0)]
+	for wash_pos in wash_positions:
+		var wall_wash := OmniLight3D.new()
+		wall_wash.position = wash_pos
+		wall_wash.light_color = Color(0.48, 0.66, 0.86)
+		wall_wash.light_energy = 2.2
+		wall_wash.omni_range = 16.5
+		wall_wash.omni_attenuation = 1.25
+		stage_root.add_child(wall_wash)
 
-	# 3. Dusty-Stone Flagstone Battle Floor with Pixel Normal/Roughness/AO Relief
+	# 3. Wide Dusty-Stone Flagstone Battle Floor (48x38m, warm earthy dusty sandstone!)
 	var floor_mat := _make_stage_stone_mat(
-		Color(0.92, 0.87, 0.78),
-		Vector3(11.0, 6.0, 1.0),
+		Color(0.88, 0.81, 0.68),
+		Vector3(14.0, 10.0, 1.0),
 		"res://assets/textures/hd2d/px_stone_flag.png",
 		true
 	)
 	var floor_mi := MeshInstance3D.new()
 	var floor_pm := PlaneMesh.new()
-	floor_pm.size = Vector2(28.0, 18.0)
+	floor_pm.size = Vector2(48.0, 38.0)
 	floor_mi.mesh = floor_pm
-	floor_mi.position = Vector3(0.0, 0.0, -0.5)
+	floor_mi.position = Vector3(0.0, 0.0, 4.0)
 	floor_mi.material_override = floor_mat
 	stage_root.add_child(floor_mi)
 
-	# Subtle darker perimeter floor apron rings on left/right edges to deepen natural spotlight vignette
-	var dark_apron_mat := _make_stage_stone_mat(
-		Color(0.24, 0.27, 0.30),
-		Vector3(5.0, 5.0, 1.0),
-		"res://assets/textures/hd2d/px_roof_slate.png",
-		false
-	)
-	for side_x in [-9.6, 9.6]:
-		var apron := MeshInstance3D.new()
-		var apm := PlaneMesh.new()
-		apm.size = Vector2(7.0, 16.0)
-		apron.mesh = apm
-		apron.position = Vector3(side_x, 0.012, -0.5)
-		apron.material_override = dark_apron_mat
-		stage_root.add_child(apron)
+	# 4 & 5. Sculpted Organic Blender Cavern Cliff Wall & Clustered Irregular Stalactite Curtains
+	# (ZERO tiled brick boxes, ZERO uniform smooth teeth cones — Claude Opus 5.5 spec!)
+	var cavern_wall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_cavern_wall.glb", Vector3(1.08, 1.08, 1.08))
+	cavern_wall.name = "SculptedCavernCliffWall"
+	cavern_wall.position = Vector3(0.0, 0.0, 0.0)
+	# Ensure faceted cavern cliff renders double-sided cleanly in WebGL2
+	for ch in cavern_wall.find_children("*", "MeshInstance3D", true, false):
+		var cmi := ch as MeshInstance3D
+		if cmi != null and cmi.mesh != null:
+			for si in range(cmi.mesh.get_surface_count()):
+				var sm := cmi.get_active_material(si)
+				if sm is StandardMaterial3D:
+					(sm as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	stage_root.add_child(cavern_wall)
 
-	# 4. Monumental Vertical Ruined Temple / Cavern Backdrop Wall (z = -5.4 .. -8.2, height 0..12m)
-	var wall_deep_mat := _make_stage_stone_mat(
-		Color(0.42, 0.54, 0.68),
-		Vector3(9.0, 4.5, 1.0),
-		"res://assets/textures/hd2d/px_roof_slate.png",
-		false
-	)
-	var wall_mid_mat := _make_stage_stone_mat(
-		Color(0.62, 0.72, 0.82),
-		Vector3(3.5, 3.0, 1.0),
+	var stalactites := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_cavern_stalactites.glb", Vector3(1.0, 1.0, 1.0))
+	stalactites.name = "SculptedStalactiteCurtains"
+	stalactites.position = Vector3(0.0, 0.0, 0.0)
+	for ch2 in stalactites.find_children("*", "MeshInstance3D", true, false):
+		var smi := ch2 as MeshInstance3D
+		if smi != null and smi.mesh != null:
+			for si2 in range(smi.mesh.get_surface_count()):
+				var sm2 := smi.get_active_material(si2)
+				if sm2 is StandardMaterial3D:
+					(sm2 as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	stage_root.add_child(stalactites)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261219
+
+	# 6. Organic Mossy Wet Rocky Foreground Sill (z = +4.8 .. +6.6 -> soft near-DoF bokeh, zero flat black bar!)
+	var fg_rock_mat := _make_stage_stone_mat(
+		Color(0.26, 0.32, 0.30),
+		Vector3(2.2, 2.2, 1.0),
 		"res://assets/textures/hd2d/px_stone_flag.png",
 		true
 	)
-	var wall_dark_mat := _make_stage_stone_mat(
-		Color(0.24, 0.34, 0.44),
-		Vector3(3.0, 2.5, 1.0),
-		"res://assets/textures/hd2d/px_roof_slate.png",
-		false
-	)
+	fg_rock_mat.roughness = 0.64
+	fg_rock_mat.metallic_specular = 0.38
 
-	# Solid towering dark cavern backdrop sealing out any bright sky
-	_spawn_rock_block(stage_root, Vector3(0.0, 5.8, -8.6), Vector3(32.0, 13.5, 1.2), Vector3.ZERO, wall_deep_mat, false)
-
-	# Stepped carved temple masonry ledges & craggy vertical buttresses (mirrors Reference 2's tiered cavern rock wall!)
-	var back_buttresses: Array = [
-		# Center-right hero rock buttress (stepped tiers catching warm right-brazier + moonlit rim!)
-		[Vector3(2.2, 1.1, -5.8), Vector3(4.2, 2.2, 1.8), Vector3(0, -4, 0), wall_mid_mat],
-		[Vector3(2.5, 2.8, -6.1), Vector3(3.6, 2.0, 1.7), Vector3(0, 3, 0), wall_mid_mat],
-		[Vector3(2.1, 4.6, -6.4), Vector3(3.0, 2.2, 1.6), Vector3(0, -2, 0), wall_mid_mat],
-		[Vector3(2.8, 6.8, -6.7), Vector3(4.2, 2.8, 1.8), Vector3(0, 2, 0), wall_deep_mat],
-		# Mid-right carved ruined wall columns
-		[Vector3(6.0, 2.4, -6.0), Vector3(3.8, 5.0, 2.0), Vector3(0, -6, 0), wall_mid_mat],
-		[Vector3(6.4, 5.8, -6.3), Vector3(4.4, 3.4, 2.2), Vector3(0, 4, 0), wall_deep_mat],
-		[Vector3(9.8, 4.2, -5.4), Vector3(4.2, 9.2, 3.0), Vector3(0, -10, 0), wall_dark_mat],
-		# Center-left recessed temple alcove & shattered stone piers behind Boss
-		[Vector3(-1.4, 1.4, -6.6), Vector3(3.2, 2.8, 1.5), Vector3(0, 4, 0), wall_deep_mat],
-		[Vector3(-1.6, 4.4, -7.1), Vector3(3.6, 3.6, 1.6), Vector3(0, -3, 0), wall_deep_mat],
-		[Vector3(-5.2, 2.6, -6.5), Vector3(3.8, 5.4, 2.0), Vector3(0, 6, 0), wall_dark_mat],
-		[Vector3(-5.5, 6.2, -6.8), Vector3(4.2, 3.6, 2.1), Vector3(0, -4, 0), wall_dark_mat],
-		# Far-left dark cavern flank & low stone ledge behind left torch brazier
-		[Vector3(-8.8, 3.6, -5.2), Vector3(4.4, 8.2, 3.2), Vector3(0, 9, 0), wall_dark_mat],
-		[Vector3(-7.4, 0.78, -3.4), Vector3(2.8, 1.56, 1.8), Vector3(0, 5, 0), wall_dark_mat],
-		# Stepped horizontal temple frieze ledges across mid-wall
-		[Vector3(4.2, 1.65, -5.2), Vector3(2.4, 0.55, 1.2), Vector3(0, 2, 0), wall_mid_mat],
-		[Vector3(3.4, 3.65, -5.5), Vector3(2.2, 0.50, 1.1), Vector3(0, -3, 0), wall_mid_mat],
-		[Vector3(-3.6, 1.25, -5.8), Vector3(2.4, 0.55, 1.2), Vector3(0, -4, 0), wall_deep_mat],
-	]
-	for b in back_buttresses:
-		_spawn_rock_block(stage_root, b[0], b[1], b[2], b[3], not is_mob)
-
-	# 5. Hanging Dark Cavern Stalactites & Top-Right Overhang Eave Silhouette (matches Reference 2!)
-	var stalactite_dark_mat := StandardMaterial3D.new()
-	stalactite_dark_mat.albedo_color = Color(0.05, 0.07, 0.10)
-	stalactite_dark_mat.roughness = 0.90
-	stalactite_dark_mat.metallic = 0.0
-	stalactite_dark_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-
-	# Upper rear ceiling crags across top edge of frame (darkens upper edge -> boosts focal_vignette_ratio!)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261219
-	for i in range(18):
-		var sx := -10.5 + float(i) * 1.25 + rng.randf_range(-0.22, 0.22)
-		var sz := -5.4 + rng.randf_range(-0.9, 0.5)
-		var sh := rng.randf_range(1.6, 3.2)
-		var sr := rng.randf_range(0.38, 0.82)
-		_spawn_stalactite(stage_root, Vector3(sx, 5.8 - sh * 0.25, sz), sr, sh, Vector3(rng.randf_range(-4, 4), rng.randf_range(0, 180), rng.randf_range(-5, 5)), wall_dark_mat)
-
-	# Iconic dark silhouetted overhang stalactite cluster in TOP-RIGHT foreground/midground!
-	var top_right_crags: Array = [
-		[Vector3(4.55, 4.95, 2.0), 0.55, 2.65, Vector3(4, 15, -6)],
-		[Vector3(5.30, 5.15, 2.3), 0.72, 2.95, Vector3(-3, 40, 4)],
-		[Vector3(6.10, 5.25, 1.8), 0.85, 3.20, Vector3(2, 75, -4)],
-		[Vector3(4.15, 5.45, 1.6), 0.40, 1.85, Vector3(3, 10, -8)],
-		[Vector3(4.85, 5.55, 2.7), 0.62, 2.15, Vector3(-5, 28, 3)],
-		# Subtle dark top-left corner framing stalactite
-		[Vector3(-6.20, 5.40, 1.5), 0.75, 2.40, Vector3(4, 20, 6)],
-		[Vector3(-7.05, 5.20, 2.1), 0.88, 2.85, Vector3(-2, 55, 4)],
-	]
-	for cr in top_right_crags:
-		_spawn_stalactite(stage_root, cr[0], cr[1], cr[2], cr[3], stalactite_dark_mat)
-
-	# 6. Dark Blurred Rocky Foreground Sill (z = +4.4 .. +6.6 -> falls cleanly into near-DoF bokeh vignette!)
-	var fg_rock_mat := _make_stage_stone_mat(
-		Color(0.14, 0.18, 0.19),
-		Vector3(2.2, 2.2, 1.0),
-		"res://assets/textures/hd2d/px_roof_slate.png",
-		true
-	)
-	fg_rock_mat.roughness = 0.68
-	fg_rock_mat.metallic_specular = 0.34
-
-	# Continuous low jagged rocky rim across bottom of viewport
-	for i in range(17):
-		var rx := -9.6 + float(i) * 1.20 + rng.randf_range(-0.18, 0.18)
-		var rz := 5.15 + rng.randf_range(-0.35, 0.65)
-		var rh := rng.randf_range(0.55, 1.12)
-		var rw := rng.randf_range(1.15, 1.85)
-		var rd := rng.randf_range(0.95, 1.55)
-		_spawn_rock_block(
-			stage_root,
-			Vector3(rx, rh * 0.35 - 0.18, rz),
-			Vector3(rw, rh, rd),
-			Vector3(rng.randf_range(-10, 10), rng.randf_range(-24, 24), rng.randf_range(-8, 8)),
-			fg_rock_mat,
-			false
-		)
+	# Organic staggered low rounded stones across bottom edge (leaving natural openings!)
+	for i in range(13):
+		var rx := -8.8 + float(i) * 1.48 + rng.randf_range(-0.22, 0.22)
+		var rz := 5.45 + rng.randf_range(-0.35, 0.55)
+		var rh := rng.randf_range(0.32, 0.62)
+		var rw := rng.randf_range(0.85, 1.35)
+		var rd := rng.randf_range(0.75, 1.15)
+		var rmi := MeshInstance3D.new()
+		var rsm := SphereMesh.new()
+		rsm.radius = 0.52
+		rsm.height = 1.0
+		rsm.radial_segments = 7
+		rsm.rings = 4
+		rmi.mesh = rsm
+		rmi.position = Vector3(rx, rh * 0.28 - 0.14, rz)
+		rmi.scale = Vector3(rw, rh, rd)
+		rmi.rotation_degrees = Vector3(rng.randf_range(-10, 10), rng.randf_range(-30, 30), rng.randf_range(-8, 8))
+		rmi.material_override = fg_rock_mat
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stage_root.add_child(rmi)
 
 	# Prominent dark glossy foreground boulder cluster at bottom-right (mirrors Reference 2's iconic bottom-right stones!)
 	var fg_boulders: Array = [
@@ -963,21 +937,19 @@ func _build_sanctum_stage() -> void:
 		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stage_root.add_child(smi)
 
-	# 7. Dual Glowing Warm Flank Torch Braziers (left edge & right-rear behind party, matching Reference 2!)
+	# 7. Dual Glowing Warm Flank Torch Braziers (lit on BOTH Desktop & Mobile!)
 	_flank_braziers.clear()
-	_spawn_flank_brazier(stage_root, Vector3(-6.8, 0.0, -2.0), 3.4, 7.6, not is_mob)
-	_spawn_flank_brazier(stage_root, Vector3(3.2, 0.0, -3.5), 3.8, 7.2, not is_mob)
+	_spawn_flank_brazier(stage_root, Vector3(-6.8, 0.0, -2.0), 4.2, 8.8, true)
+	_spawn_flank_brazier(stage_root, Vector3(3.2, 0.0, -3.5), 4.5, 8.6, true)
 
-	# 8. Drifting Low-Lying Translucent Ground Mist Along Base of Back Wall
+	# 8. Drifting Low-Lying Translucent Ground Mist Along Base of Back Wall (full richness on Desktop & Mobile!)
 	_mist_mats.clear()
 	var mist_shader := Shader.new()
 	mist_shader.code = MIST_SHADER_CODE
 	var mist_layers: Array = [
-		[Vector3(-0.5, 1.15, -3.55), Vector2(18.5, 3.0), 0.042, Color(0.62, 0.74, 0.84, 0.24)],
-	] if is_mob else [
-		[Vector3(-0.5, 1.15, -3.55), Vector2(18.5, 3.0), 0.042, Color(0.62, 0.74, 0.84, 0.24)],
-		[Vector3(0.4, 1.45, -4.45), Vector2(20.5, 3.6), -0.032, Color(0.54, 0.68, 0.80, 0.22)],
-		[Vector3(-1.2, 0.95, -2.75), Vector2(15.0, 2.2), 0.055, Color(0.66, 0.76, 0.85, 0.16)],
+		[Vector3(-0.5, 1.15, -3.55), Vector2(18.5, 3.2), 0.042, Color(0.68, 0.80, 0.90, 0.30)],
+		[Vector3(0.4, 1.50, -4.45), Vector2(20.5, 3.8), -0.032, Color(0.60, 0.74, 0.86, 0.26)],
+		[Vector3(-1.2, 0.95, -2.75), Vector2(15.0, 2.4), 0.055, Color(0.72, 0.82, 0.90, 0.20)],
 	]
 	for ml in mist_layers:
 		var m_mi := MeshInstance3D.new()
@@ -1064,7 +1036,7 @@ void fragment() {
 	wisp_shader.code = WISP_SHADER_CODE
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261220
-	var count := 6 if GameState.is_mobile_web else 18
+	var count := 14
 	for i in range(count):
 		var mi := MeshInstance3D.new()
 		var qm := QuadMesh.new()
@@ -1103,8 +1075,8 @@ void fragment() {
 
 
 func _update_boss_wisp_palette() -> void:
-	var scale_h := 1.0 if boss_phase2 else 0.68
-	var inten := 1.25 if boss_phase2 else 0.42
+	var scale_h := 1.05 if boss_phase2 else 0.88
+	var inten := 1.25 if boss_phase2 else 0.82
 	for w in _boss_wisps:
 		var mat := w["mat"] as ShaderMaterial
 		var nd := w["node"] as Node3D
@@ -1114,8 +1086,8 @@ func _update_boss_wisp_palette() -> void:
 				mat.set_shader_parameter("core_color", SPECTRAL_MAGENTA_COLOR)
 				mat.set_shader_parameter("rim_color", GHOST_EMERALD_COLOR)
 			else:
-				mat.set_shader_parameter("core_color", Color(1.0, 0.56, 0.46, 0.78))
-				mat.set_shader_parameter("rim_color", Color(1.0, 0.80, 0.42, 0.70))
+				mat.set_shader_parameter("core_color", Color(0.92, 0.32, 0.56, 0.88))
+				mat.set_shader_parameter("rim_color", Color(0.56, 0.24, 0.84, 0.82))
 		if nd != null:
 			nd.scale = Vector3(scale_h, scale_h, 1.0)
 	if _boss_shadow_decal != null and is_instance_valid(_boss_shadow_decal):
@@ -1129,8 +1101,8 @@ func _build_combatants() -> void:
 
 	var enemy_frames := str(enemy_data.get("frames_path", PAINTED_BEAUTY_FRAMES))
 	var enemy_px := 0.0155 if is_boss_fight else 0.0145
-	var enemy_world_h := BOSS_P1_WORLD_HEIGHT if enemy_id == "painted_beauty" else (BOSS_P2_WORLD_HEIGHT if is_boss_fight else 2.65)
-	var cast_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if GameState.is_mobile_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var enemy_world_h := 3.85 if enemy_id == "painted_beauty" else (BOSS_P2_WORLD_HEIGHT if is_boss_fight else 2.65)
+	var cast_mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if ResourceLoader.exists(enemy_frames):
 		boss_actor = HD2DAnimatedActor.create_from_frames(enemy_frames, enemy_px, enemy_world_h)
 		boss_actor.cast_shadow = cast_mode

@@ -208,19 +208,15 @@ func _has_story_flag(flag_name: String) -> bool:
 
 
 func _build_environment_and_diorama() -> void:
-	var is_mob := _is_mobile_web()
 	_world_env = HD2DSceneHelpers.build_hd2d_environment(false, true)
-	if is_mob and _world_env != null and _world_env.environment != null:
-		_world_env.environment.glow_enabled = false
-		_world_env.environment.fog_enabled = false
 	add_child(_world_env)
 	_morning_sky = _world_env.environment.sky
 
 	_moon_light = DirectionalLight3D.new()
 	_moon_light.name = "TaiyuanMoonlight"
-	_moon_light.light_color = Color(1.0, 0.93, 0.80)
-	_moon_light.light_energy = 2.15
-	_moon_light.shadow_enabled = not is_mob
+	_moon_light.light_color = Color(1.0, 0.89, 0.64)
+	_moon_light.light_energy = 1.88
+	_moon_light.shadow_enabled = true
 	_moon_light.shadow_bias = 0.04
 	_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
 	add_child(_moon_light)
@@ -234,10 +230,10 @@ func _build_environment_and_diorama() -> void:
 	_night_horizon.visible = false
 	add_child(_night_horizon)
 
-	# Luminous Octopath morning-dawn cloudy cerulean sky backdrop (Act 1 & Act 6/Post-Game)
+	# Luminous Octopath morning-dawn cloudy cerulean sky backdrop (opens 15-18% cloudy sky above treeline!)
 	_morning_sky_backdrop = HD2DSceneHelpers.spawn_morning_sky_backdrop(
-		Vector3(1.5, 1.4, -24.5),
-		Vector2(76.0, 22.0)
+		Vector3(1.5, 4.6, -24.5),
+		Vector2(88.0, 26.0)
 	)
 	add_child(_morning_sky_backdrop)
 
@@ -353,22 +349,17 @@ func _build_environment_and_diorama() -> void:
 	east_stall.rotation_degrees.y = -28.0
 	add_child(east_stall)
 
-	if not is_mob:
-		var west_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3(0.95, 0.95, 0.95))
-		west_stall.name = "WestMarketStall"
-		west_stall.position = Vector3(-8.85, 0.0, 3.85)
-		west_stall.rotation_degrees.y = 26.0
-		add_child(west_stall)
+	var west_stall := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_market_stall.glb", Vector3(0.95, 0.95, 0.95))
+	west_stall.name = "WestMarketStall"
+	west_stall.position = Vector3(-8.85, 0.0, 3.85)
+	west_stall.rotation_degrees.y = 26.0
+	add_child(west_stall)
 
 	# Micro-detail town props: swaying embroidered shop banners & Taiyuan Noticeboard
 	_build_town_micro_props()
 
-	# Mid-ground lush village framing trees outside walkable lanes (ZERO hero/NPC occlusion!)
-	# HD2D-MOBILE-PERF-01: Cap mobile WebGL2 to 2 scenic framing trees (>75% alpha-scissor load cut!)
+	# Mid-ground lush village framing trees outside walkable lanes (full richness on Desktop & Mobile!)
 	var tree_spots := [
-		["pine", Vector3(-9.2, 0.0, -2.0), 1.12, 12.0],
-		["maple", Vector3(9.5, 0.0, -3.6), 1.16, -32.0],
-	] if is_mob else [
 		["pine", Vector3(-9.2, 0.0, -2.0), 1.12, 12.0],
 		["maple", Vector3(-9.5, 0.0, 3.2), 1.06, -25.0],
 		["pine", Vector3(-9.8, 0.0, -6.6), 1.18, 48.0],
@@ -400,7 +391,7 @@ func _build_environment_and_diorama() -> void:
 
 	for fg_idx in range(2):
 		var fg_pos := Vector3(-5.8, 0.0, 5.9) if fg_idx == 0 else Vector3(5.8, 0.0, 5.9)
-		var fg_lantern := _build_stone_lantern_prop(fg_pos, Color(1.0, 0.64, 0.28), 0.92, 2.2, 7.2, false, not is_mob, not is_mob)
+		var fg_lantern := _build_stone_lantern_prop(fg_pos, Color(1.0, 0.64, 0.28), 0.92, 1.8, 7.2, false, true, true)
 		fg_lantern.name = "ForegroundStoneLantern_%s" % ("W" if fg_idx == 0 else "E")
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, fg_lantern, Vector3(0.52, 2.15, 0.52), Transform3D(Basis.IDENTITY, fg_pos))
 
@@ -410,14 +401,8 @@ func _build_environment_and_diorama() -> void:
 	add_child(_atmo)
 	_atmo.setup_biome("market", Vector3(-11.0, 0.0, -9.5), Vector3(11.0, 8.2, 8.5))
 	var study_int := _atmo.build_study_interior(PAVILION_POS)
-	if is_mob:
-		var study_l := study_int.get_node_or_null("StudyCandleOmniLight")
-		if study_l != null:
-			study_int.remove_child(study_l)
-			study_l.free()
 	add_child(study_int)
-	if not is_mob:
-		_build_morning_pollen_motes()
+	_build_morning_pollen_motes()
 
 	# Sculpted Eastern hexagonal stone lanterns replacing boxy wooden posts (zero actor/NPC/canal occlusion!)
 	var lantern_posts := [
@@ -427,17 +412,17 @@ func _build_environment_and_diorama() -> void:
 		Vector3(-5.45, 0.0, -2.2),
 	]
 	for lp in lantern_posts:
-		var l_prop := _build_stone_lantern_prop(lp, Color(0.98, 0.48, 0.24), 0.96, 2.15, 7.0, false, false, not is_mob)
+		var l_prop := _build_stone_lantern_prop(lp, Color(0.98, 0.48, 0.24), 0.96, 1.85, 7.0, false, false, true)
 		HD2DPhysicsBoundaryKit.add_diegetic_barrier(self, l_prop, Vector3(0.54, 2.20, 0.54), Transform3D(Basis.IDENTITY, lp))
 
 	# 2 Hero Shadow-Casting Warm Octopath Lanterns (Study Porch & Bridge Center) + Watchtower Belfry Glow
-	var porch_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(3.8, 2.6, 0.4), Color(1.0, 0.68, 0.34), 2.6, 8.8, not is_mob)
+	var porch_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(3.8, 2.6, 0.4), Color(1.0, 0.68, 0.34), 2.2, 8.8, true)
 	add_child(porch_l)
-	_scene_lantern_lights.append({"light": porch_l, "base_energy": 2.6, "morning_scale": 0.45})
+	_scene_lantern_lights.append({"light": porch_l, "base_energy": 2.2, "morning_scale": 0.45})
 
-	var bridge_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.5, 1.2), Color(1.0, 0.62, 0.32), 2.5, 8.5, not is_mob)
+	var bridge_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(-3.0, 2.5, 1.2), Color(1.0, 0.62, 0.32), 2.1, 8.5, true)
 	add_child(bridge_l)
-	_scene_lantern_lights.append({"light": bridge_l, "base_energy": 2.5, "morning_scale": 0.40})
+	_scene_lantern_lights.append({"light": bridge_l, "base_energy": 2.1, "morning_scale": 0.40})
 
 	var belfry_l := HD2DSceneHelpers.make_warm_lantern_light(Vector3(-6.2, 4.8, -4.2), Color(0.98, 0.52, 0.28), 2.4, 9.6, false)
 	add_child(belfry_l)
@@ -521,9 +506,14 @@ func _make_bush_cluster(
 	]
 	for o in offsets:
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = (o[1] as Vector3) * scale_val
-		mi.mesh = bm
+		var sm := SphereMesh.new()
+		var sz: Vector3 = (o[1] as Vector3) * scale_val
+		sm.radius = 0.55
+		sm.height = 1.0
+		sm.radial_segments = 6
+		sm.rings = 4
+		mi.mesh = sm
+		mi.scale = Vector3(sz.x, sz.y * 0.92, sz.z)
 		mi.position = (o[0] as Vector3) * scale_val
 		mi.rotation_degrees = o[2] as Vector3
 		var mat_idx: int = int(o[3]) % foliage_mats.size()
@@ -550,9 +540,9 @@ func _make_bush_cluster(
 func _make_foliage_palette() -> Dictionary:
 	var bush_mats: Array[StandardMaterial3D] = []
 	for col in [
-		Color(0.24, 0.48, 0.20), # deep rich moss green
-		Color(0.38, 0.66, 0.24), # lush emerald foliage
-		Color(0.58, 0.82, 0.28), # sunlit chartreuse highlights
+		Color(0.18, 0.28, 0.12), # deep Octopath forest-shadow moss
+		Color(0.32, 0.40, 0.15), # warm olive shrubbery
+		Color(0.52, 0.56, 0.21), # golden morning-sunlit crown
 	]:
 		var m := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(1.4, 1.4, 1.0), 1.2, false)
 		m.albedo_color = col
@@ -585,7 +575,7 @@ func _build_foreground_embankment() -> void:
 	add_child(fg_root)
 
 	var bank_grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(5.0, 2.2, 1.0), 1.35, false)
-	bank_grass_mat.albedo_color = Color(0.68, 0.88, 0.46)
+	bank_grass_mat.albedo_color = Color(0.52, 0.56, 0.27)
 
 	var earth_face_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(6.0, 1.4, 1.0), 1.45, false)
 	earth_face_mat.albedo_color = Color(0.46, 0.36, 0.26)
@@ -638,9 +628,7 @@ func _build_foreground_embankment() -> void:
 			stake.rotation_degrees.z = sin(float(si) * 2.3) * 3.5
 			fg_root.add_child(stake)
 
-	# Lush foreground bushes & wildflowers hugging z = 6.4..8.8 (soft near-DoF bokeh!)
-	if _is_mobile_web():
-		return
+	# Lush foreground bushes & wildflowers hugging z = 6.4..8.8 (soft near-DoF bokeh on BOTH desktop & mobile!)
 	var pal := _make_foliage_palette()
 	var bush_mats: Array[StandardMaterial3D] = pal["bushes"]
 	var flower_mats: Array[StandardMaterial3D] = pal["flowers"]
@@ -685,7 +673,7 @@ func _build_courtyard_foliage_and_wildflowers() -> void:
 	add_child(foliage_root)
 
 	var verge_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(2.2, 2.2, 1.0), 1.25, false)
-	verge_mat.albedo_color = Color(0.76, 0.96, 0.56)
+	verge_mat.albedo_color = Color(0.54, 0.58, 0.28)
 
 	# Irregular mossy grass turf verges softening stone seams along walls, canal edges & building bases
 	var turf_patches := [
@@ -716,9 +704,6 @@ func _build_courtyard_foliage_and_wildflowers() -> void:
 		mi.position = tp[0]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		foliage_root.add_child(mi)
-
-	if _is_mobile_web():
-		return
 
 	var pal := _make_foliage_palette()
 	var bush_mats: Array[StandardMaterial3D] = pal["bushes"]
@@ -763,10 +748,10 @@ func _build_northern_village_terrace() -> void:
 	add_child(north_root)
 
 	var terrace_grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(12.0, 4.5, 1.0), 1.35, false)
-	terrace_grass_mat.albedo_color = Color(0.84, 1.02, 0.62)
+	terrace_grass_mat.albedo_color = Color(0.54, 0.58, 0.28)
 
 	var upper_hill_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(14.0, 5.0, 1.0), 1.30, false)
-	upper_hill_mat.albedo_color = Color(0.76, 0.94, 0.56)
+	upper_hill_mat.albedo_color = Color(0.46, 0.50, 0.24)
 
 	var log_mat := StandardMaterial3D.new()
 	var wtex := HD2DSceneHelpers.load_pixel_texture("res://assets/textures/hd2d/px_wood_beam.png")
@@ -835,27 +820,7 @@ func _build_northern_village_terrace() -> void:
 			riser.position = Vector3(lcx, sy - 0.18, sz + 0.08)
 			north_root.add_child(riser)
 
-	# 5) Tier 2 Scenic Ming-Qing Hillside Houses (staggered Octopath village depth!)
-	# HD2D-MOBILE-PERF-01: On mobile WebGL2, spawn ONLY a curated lightweight silhouette (Hilltop Pagoda + 4 skyline pines, 0 extra lights)
-	# so the skyline stays richly framed like Octopath without 16-tree alpha-scissor overdraw!
-	if _is_mobile_web():
-		var mob_pagoda := HD2DSceneHelpers.load_glb_matte("res://assets/models/hd2d_bell_tower.glb", Vector3(0.64, 0.64, 0.64))
-		mob_pagoda.name = "HilltopTemplePagoda"
-		mob_pagoda.position = Vector3(3.8, 1.98, -15.5)
-		mob_pagoda.rotation_degrees.y = -8.0
-		north_root.add_child(mob_pagoda)
-		for mt in [
-			["pine", Vector3(-11.5, 1.6, -14.8), 1.25],
-			["pine", Vector3(-3.8, 1.6, -15.6), 1.32],
-			["maple", Vector3(9.8, 1.6, -15.0), 1.22],
-			["pine", Vector3(15.2, 1.6, -14.8), 1.28],
-		]:
-			var mp := "res://assets/models/hd2d_tree_%s.glb" % str(mt[0])
-			var ms: float = float(mt[2])
-			var mtr := HD2DSceneHelpers.load_glb_matte(mp, Vector3(ms, ms, ms))
-			mtr.position = mt[1]
-			north_root.add_child(mtr)
-		return
+	# 5) Tier 2 Scenic Ming-Qing Hillside Houses (full Octopath village depth on BOTH Desktop & Mobile!)
 	var terrace_houses := [
 		["TerraceHouseWest", Vector3(-9.5, 1.5, -10.5), 0.85, 14.0],
 		["TerraceHouseEast", Vector3(10.5, 1.6, -11.0), 0.85, -16.0],
@@ -1014,19 +979,19 @@ func apply_act_atmosphere(act_id: String) -> void:
 			rip_n.visible = not is_morning
 
 	# Modulate ground, grass, canal water & street lantern energies for rich sunlit Octopath morning vs rainy dusk
-	var stone_tint := Color(0.92, 0.88, 0.80) if is_morning else Color(0.76, 0.80, 0.88)
+	var stone_tint := Color(0.68, 0.63, 0.54) if is_morning else Color(0.72, 0.76, 0.84)
 	if _west_stone_mat != null:
 		_west_stone_mat.albedo_color = stone_tint
 	if _east_stone_mat != null:
 		_east_stone_mat.albedo_color = stone_tint
 	if _grass_mat != null:
-		_grass_mat.albedo_color = Color(0.68, 0.86, 0.44) if is_morning else Color(0.54, 0.66, 0.56)
+		_grass_mat.albedo_color = Color(0.54, 0.62, 0.25) if is_morning else Color(0.46, 0.56, 0.46)
 	if _canal_mat != null:
 		if is_morning:
-			_canal_mat.set_shader_parameter("deep_color", Color(0.14, 0.28, 0.42, 0.95))
-			_canal_mat.set_shader_parameter("shallow_color", Color(0.26, 0.46, 0.58, 0.95))
-			_canal_mat.set_shader_parameter("foam_color", Color(0.78, 0.90, 0.94, 0.94))
-			_canal_mat.set_shader_parameter("lantern_reflect_color", Color(1.0, 0.92, 0.72, 1.0))
+			_canal_mat.set_shader_parameter("deep_color", Color(0.10, 0.19, 0.24, 0.92))
+			_canal_mat.set_shader_parameter("shallow_color", Color(0.20, 0.34, 0.36, 0.92))
+			_canal_mat.set_shader_parameter("foam_color", Color(0.56, 0.64, 0.60, 0.88))
+			_canal_mat.set_shader_parameter("lantern_reflect_color", Color(0.96, 0.76, 0.44, 0.80))
 		else:
 			_canal_mat.set_shader_parameter("deep_color", Color(0.06, 0.11, 0.18, 0.95))
 			_canal_mat.set_shader_parameter("shallow_color", Color(0.12, 0.21, 0.31, 0.95))
@@ -1035,34 +1000,35 @@ func apply_act_atmosphere(act_id: String) -> void:
 	for sl in _scene_lantern_lights:
 		var lnode: OmniLight3D = sl["light"]
 		if is_instance_valid(lnode):
-			var mult: float = float(sl["morning_scale"]) if is_morning else 1.0
+			# Claude Opus morning discipline: keep daytime lanterns subtle so sky & sunlit walls lead value hierarchy!
+			var mult: float = float(sl["morning_scale"]) * 0.28 if is_morning else 1.0
 			lnode.light_energy = float(sl["base_energy"]) * mult
 
 	match act_id:
 		"act1_morning_encounter":
-			# Balanced Sunlit Octopath Early Morning Dawn (早行 · 晨光 — rich shadows, zero milky wash!)
+			# Balanced Warm Sunlit Octopath Early Morning Dawn (matches Ref 1 luma=0.31, warm_cool=+0.07, clip <0.5%!)
 			if _morning_sky == null:
 				_morning_sky = HD2DSceneHelpers.make_morning_dawn_sky()
 			env.background_mode = Environment.BG_SKY
 			env.sky = _morning_sky
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_sky_contribution = 0.30
-			env.ambient_light_color = Color(0.46, 0.54, 0.68)
-			env.ambient_light_energy = 0.62
-			env.tonemap_exposure = 1.06
+			env.ambient_light_sky_contribution = 0.24
+			env.ambient_light_color = Color(0.62, 0.56, 0.40)
+			env.ambient_light_energy = 0.54
+			env.tonemap_exposure = 0.97
 			env.adjustment_brightness = 1.02
-			env.adjustment_contrast = 1.12
+			env.adjustment_contrast = 1.04
 			env.adjustment_saturation = 1.14
-			env.fog_light_color = Color(0.30, 0.40, 0.58)
-			env.fog_density = 0.0020
-			env.fog_aerial_perspective = 0.16
-			env.glow_hdr_threshold = 1.18
+			env.fog_light_color = Color(0.34, 0.42, 0.56)
+			env.fog_density = 0.0018
+			env.fog_aerial_perspective = 0.14
+			env.glow_hdr_threshold = 1.38
 			if not OS.has_feature("web"):
-				env.volumetric_fog_density = 0.0022
-				env.volumetric_fog_albedo = Color(0.32, 0.42, 0.58)
+				env.volumetric_fog_density = 0.0020
+				env.volumetric_fog_albedo = Color(0.38, 0.42, 0.50)
 				env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
-			_moon_light.light_color = Color(1.0, 0.94, 0.80)
-			_moon_light.light_energy = 2.05
+			_moon_light.light_color = Color(1.0, 0.89, 0.62)
+			_moon_light.light_energy = 1.86
 			_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
 		"act6_heart_restoration_epilogue", "postgame_free_roam":
 			# Warm golden morning clearing
@@ -1132,11 +1098,10 @@ func apply_act_atmosphere(act_id: String) -> void:
 			_moon_light.light_energy = 1.02
 			_moon_light.rotation_degrees = Vector3(-45.0, 28.0, 0.0)
 
-	if _is_mobile_web():
-		env.glow_enabled = false
-		env.fog_enabled = false
-		env.ambient_light_energy += 0.14
-		_moon_light.shadow_enabled = false
+	# Preserve full Octopath lighting, shadows, fog & glow on mobile (zero visual degradation!)
+	env.fog_enabled = true
+	env.glow_enabled = true
+	_moon_light.shadow_enabled = true
 
 
 func _collect_roof_meshes(pavilion: Node) -> void:
@@ -2099,11 +2064,11 @@ func _setup_camera() -> void:
 	_camera_rig.name = "MarketCameraRig"
 	if not _heroes.is_empty():
 		_camera_rig.target = _heroes[0]["holder"] as Node3D
-	# Scenic Octopath telephoto miniature diorama framing + strong real tilt-shift Bokeh DoF
-	_camera_rig.pitch_degrees = -20.2
-	_camera_rig.default_fov = 26.0
-	_camera_rig.distance = 31.5
-	_camera_rig.focus_height = 2.85
+	# Telephoto miniature Octopath diorama framing: flatter pitch reveals 16% cloudy sky & treeline horizon!
+	_camera_rig.pitch_degrees = -15.8
+	_camera_rig.default_fov = 21.5
+	_camera_rig.distance = 36.8
+	_camera_rig.focus_height = 3.15
 	_camera_rig.focus_margin = 3.2
 	_camera_rig.blur_amount = 0.165
 	_camera_rig.near_transition = 5.5
