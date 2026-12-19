@@ -205,9 +205,9 @@ func _build_environment_and_diorama() -> void:
 		Vector2(50.0, 27.0)
 	))
 
-	# Outer misty dark grass banks split cleanly around the recessed stream trench (z in [-2.05, +1.45])
+	# Outer misty dark grass banks (clearly darker non-walkable verge framing the bright central stone road!)
 	var grass_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_grass.png", Vector3(14.0, 6.5, 1.0))
-	grass_mat.albedo_color = Color(0.54, 0.64, 0.58)
+	grass_mat.albedo_color = Color(0.36, 0.45, 0.39)
 	for gspec in [["GrassBankSouth", Vector3(0.0, -0.015, 8.95)], ["GrassBankNorth", Vector3(0.0, -0.015, -9.55)]]:
 		var grass_bank := MeshInstance3D.new()
 		grass_bank.name = str(gspec[0])
@@ -218,9 +218,9 @@ func _build_environment_and_diorama() -> void:
 		grass_bank.material_override = grass_mat
 		add_child(grass_bank)
 
-	# Rain-slicked central temple road flagstones split into South & North banks around the visible stream!
+	# Bright walkable central temple road flagstones (HD2D-WAYFIND-01: unmistakable contrast vs dark grass!)
 	var south_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 2.0, 1.0))
-	south_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
+	south_stone_mat.albedo_color = Color(0.88, 0.85, 0.78)
 	var south_road := MeshInstance3D.new()
 	south_road.name = "TempleStoneRoadSouth"
 	var srm := PlaneMesh.new()
@@ -232,7 +232,7 @@ func _build_environment_and_diorama() -> void:
 	HD2DPhysicsBoundaryKit.add_walkable_floor_slab(self, "SouthRoadWalkableFloor", Vector3(0.0, 0.0, 6.45), 14.0, 10.1)
 
 	var north_stone_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.2, 1.9, 1.0))
-	north_stone_mat.albedo_color = Color(0.72, 0.77, 0.85)
+	north_stone_mat.albedo_color = Color(0.88, 0.85, 0.78)
 	var north_road := MeshInstance3D.new()
 	north_road.name = "TempleStoneRoadNorth"
 	var nrm := PlaneMesh.new()

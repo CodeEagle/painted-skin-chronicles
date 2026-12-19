@@ -22,6 +22,8 @@ var _silhouette_mesh: MeshInstance3D = null
 var _silhouette_mat: ShaderMaterial = null
 var _silhouette_enabled: bool = false
 var _last_sil_tex_id: int = -1
+var _last_walk_frame: int = -1
+var _stride_tilt_deg: float = 0.0
 
 
 func _init() -> void:
@@ -36,9 +38,55 @@ func _ready() -> void:
 		animation_finished.connect(_on_animation_finished)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _silhouette_enabled:
 		_sync_silhouette_frame()
+	# HD2D-LOCO-STRIDE-01 (v7.8): Subtle stride-synced contact dust & kinetic lean during horizontal walks
+	var anim_s := String(animation)
+	var is_walking := anim_s.begins_with("walk") and is_playing()
+	var target_tilt := 0.0
+	if is_walking:
+		var fidx := frame
+		if current_dir8 in ["e", "se", "ne"]:
+			target_tilt = -2.2 if (fidx % 2 == 0) else -0.6
+		elif current_dir8 in ["w", "sw", "nw"]:
+			target_tilt = 2.2 if (fidx % 2 == 0) else 0.6
+		if fidx != _last_walk_frame:
+			_last_walk_frame = fidx
+			if fidx == 0 or fidx == 2:
+				_spawn_stride_dust(fidx == 0)
+	else:
+		_last_walk_frame = -1
+	_stride_tilt_deg = lerpf(_stride_tilt_deg, target_tilt, clampf(delta * 16.0, 0.0, 1.0))
+	rotation_degrees.z = _stride_tilt_deg
+
+
+func _spawn_stride_dust(is_first_step: bool) -> void:
+	if not is_inside_tree() or get_parent() == null:
+		return
+	var puff := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.08
+	sm.bottom_radius = 0.09
+	sm.height = 0.035
+	sm.radial_segments = 6
+	puff.mesh = sm
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.78, 0.68, 0.42)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material_override = mat
+	var side_off := 0.14 if is_first_step else -0.14
+	var trail_x := -0.12 if current_dir8 in ["e", "se", "ne"] else (0.12 if current_dir8 in ["w", "sw", "nw"] else 0.0)
+	puff.position = Vector3(trail_x + side_off * 0.35, 0.05, 0.06 if is_first_step else -0.06)
+	add_child(puff)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(puff, "position", puff.position + Vector3(trail_x * 1.4, 0.14, 0.0), 0.24)
+	tw.tween_property(puff, "scale", Vector3(1.85, 1.35, 1.85), 0.24)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(puff.queue_free)
 
 
 func _apply_hd2d_defaults() -> void:

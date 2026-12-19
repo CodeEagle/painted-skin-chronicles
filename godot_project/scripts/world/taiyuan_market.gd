@@ -54,6 +54,7 @@ var _night_horizon: MeshInstance3D = null
 var _morning_sky_backdrop: MeshInstance3D = null
 var _west_stone_mat: StandardMaterial3D = null
 var _east_stone_mat: StandardMaterial3D = null
+var _walkable_road_mat: StandardMaterial3D = null
 var _grass_mat: StandardMaterial3D = null
 var _canal_mat: ShaderMaterial = null
 var _pollen_root: Node3D = null
@@ -383,6 +384,7 @@ func _build_environment_and_diorama() -> void:
 	_build_foreground_embankment()
 	# Tier 1: Courtyard curbs, diegetic perimeter walls + lush mossy grass verges, bushes & wildflowers
 	_build_foreground_curb_flanks()
+	_build_walkable_path_affordances()
 	_build_diegetic_perimeter_barriers()
 	_build_courtyard_foliage_and_wildflowers()
 	# Tier 2 & 3: Elevated Northern Village Terrace, stepped wooden-log hillside, scenic houses,
@@ -979,13 +981,15 @@ func apply_act_atmosphere(act_id: String) -> void:
 		if rip_n != null:
 			rip_n.visible = not is_morning
 
-	# Night-inspired cinematic chiaroscuro for Daytime: cool blue-slate stone shadows, deep reflective canal,
-	# and glowing dawn lanterns (never flat washed-out daylight!)
-	var stone_tint := Color(0.68, 0.71, 0.77) if is_morning else Color(0.72, 0.76, 0.84)
+	# Night-inspired cinematic chiaroscuro + HD2D-WAYFIND-01 Walkable vs Non-Walkable surface contrast!
+	# Outer non-walkable setback stone stays cool & darker (~0.48), while WalkableRoadDeck pops warm & bright (~0.88)!
+	var stone_tint := Color(0.46, 0.50, 0.56) if is_morning else Color(0.48, 0.52, 0.60)
 	if _west_stone_mat != null:
 		_west_stone_mat.albedo_color = stone_tint
 	if _east_stone_mat != null:
 		_east_stone_mat.albedo_color = stone_tint
+	if _walkable_road_mat != null:
+		_walkable_road_mat.albedo_color = Color(0.90, 0.85, 0.75) if is_morning else Color(0.86, 0.84, 0.78)
 	if _grass_mat != null:
 		_grass_mat.albedo_color = Color(0.42, 0.54, 0.34) if is_morning else Color(0.46, 0.56, 0.46)
 	if _canal_mat != null:
@@ -1391,6 +1395,110 @@ func _build_foreground_curb_flanks() -> void:
 		)
 
 
+func _build_walkable_path_affordances() -> void:
+	## HD2D-WAYFIND-01 (v7.8): Unmistakable Walkable Thoroughfare vs Non-Walkable Border Contrast!
+	## Lays bright warm swept-sandstone road ribbons framed by crisp dark runner curbs & warm stepping stones
+	## tracing EVERY valid route (West Alley <-> Stone Bridge <-> East Courtyard <-> North Ghost-Jade Gate).
+	var way_root := Node3D.new()
+	way_root.name = "WalkableRoadAffordances"
+	add_child(way_root)
+
+	_walkable_road_mat = HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(1.6, 1.0, 1.0), 0.35, false)
+	_walkable_road_mat.albedo_color = Color(0.90, 0.85, 0.75)
+
+	var runner_curb_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(2.0, 0.35, 1.0), 0.35, false)
+	runner_curb_mat.albedo_color = Color(0.28, 0.32, 0.38)
+
+	var paver_mat := HD2DSceneHelpers.make_matte_ground_material("res://assets/textures/hd2d/px_stone_flag.png", Vector3(0.5, 0.5, 1.0), 0.35, false)
+	paver_mat.albedo_color = Color(0.98, 0.92, 0.80)
+
+	var add_road_ribbon := func(rname: String, center_xz: Vector2, size_xz: Vector2, border_ns: bool, border_ew: bool) -> void:
+		var mat_inst := _walkable_road_mat.duplicate() as StandardMaterial3D
+		mat_inst.uv1_scale = Vector3(maxf(0.5, size_xz.x * 0.24), maxf(0.5, size_xz.y * 0.24), 1.0)
+		var deck := MeshInstance3D.new()
+		deck.name = rname
+		var pm := PlaneMesh.new()
+		pm.size = size_xz
+		deck.mesh = pm
+		deck.position = Vector3(center_xz.x, 0.016, center_xz.y)
+		deck.material_override = mat_inst
+		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		way_root.add_child(deck)
+
+		# Crisp dark stone runner curbs framing walkable borders (instant visual figure-ground separation!)
+		if border_ns:
+			for dz in [-size_xz.y * 0.5 - 0.11, size_xz.y * 0.5 + 0.11]:
+				var cb := MeshInstance3D.new()
+				var cm := BoxMesh.new()
+				cm.size = Vector3(size_xz.x + 0.24, 0.045, 0.20)
+				cb.mesh = cm
+				cb.position = Vector3(center_xz.x, 0.022, center_xz.y + dz)
+				cb.material_override = runner_curb_mat
+				way_root.add_child(cb)
+		if border_ew:
+			for dx in [-size_xz.x * 0.5 - 0.11, size_xz.x * 0.5 + 0.11]:
+				var cb2 := MeshInstance3D.new()
+				var cm2 := BoxMesh.new()
+				cm2.size = Vector3(0.20, 0.045, size_xz.y + 0.24)
+				cb2.mesh = cm2
+				cb2.position = Vector3(center_xz.x + dx, 0.022, center_xz.y)
+				cb2.material_override = runner_curb_mat
+				way_root.add_child(cb2)
+
+	# 1. East Courtyard Primary Walkable Avenue (connects East Bridge Mouth -> Wang Sheng -> Apothecary -> Study Porch)
+	add_road_ribbon.call("WalkableRoad_EastMain", Vector2(2.75, 2.35), Vector2(7.5, 4.1), true, false)
+	# 2. West Alley Walkable Promenade (connects West Bridge Mouth -> Watchman Zhao -> Red-Clad Beauty)
+	add_road_ribbon.call("WalkableRoad_WestAlley", Vector2(-6.45, 1.55), Vector2(2.9, 6.2), false, true)
+	# 3. North Ghost-Jade Gate Avenue (clear unmistakable path straight North to Desolate Temple Road!)
+	add_road_ribbon.call("WalkableRoad_NorthGate", Vector2(0.75, -3.45), Vector2(2.35, 7.7), false, true)
+
+	# 4. Warm sunlit leading-line stepping stones guiding eyes onto the bridge & straight into North Gate!
+	var step_mesh := BoxMesh.new()
+	step_mesh.size = Vector3(0.76, 0.032, 0.44)
+	for gz in [-0.8, -2.0, -3.2, -4.4, -5.6, -6.7]:
+		var st := MeshInstance3D.new()
+		st.mesh = step_mesh
+		st.material_override = paver_mat
+		st.position = Vector3(0.75 + (0.08 if int(absf(gz)) % 2 == 0 else -0.08), 0.022, gz)
+		way_root.add_child(st)
+
+	# 5. Crisp Ming-Qing Wooden Crossroads Signpost (`路牌：← 西巷石桥 ｜ ↑ 北门古道`) on East Plaza edge
+	var wood_m := StandardMaterial3D.new()
+	wood_m.albedo_color = Color(0.30, 0.20, 0.14)
+	wood_m.roughness = 0.95
+	var sign_root := Node3D.new()
+	sign_root.name = "CrossroadsWayfindingSignpost"
+	var post := MeshInstance3D.new()
+	var post_box := BoxMesh.new()
+	post_box.size = Vector3(0.14, 1.65, 0.14)
+	post.mesh = post_box
+	post.material_override = wood_m
+	post.position = Vector3(0.0, 0.82, 0.0)
+	sign_root.add_child(post)
+	var plank := MeshInstance3D.new()
+	var plank_box := BoxMesh.new()
+	plank_box.size = Vector3(1.18, 0.34, 0.08)
+	plank.mesh = plank_box
+	plank.material_override = wood_m
+	plank.position = Vector3(0.0, 1.38, 0.06)
+	sign_root.add_child(plank)
+	var sign_lbl := Label3D.new()
+	sign_lbl.text = _t("← 石桥西巷  ↑ 北门古道", "← West Bridge  ↑ North Gate")
+	sign_lbl.font_size = 24
+	sign_lbl.pixel_size = 0.0052
+	sign_lbl.modulate = Color(1.0, 0.90, 0.66)
+	sign_lbl.outline_modulate = Color(0.06, 0.05, 0.04)
+	sign_lbl.outline_size = 6
+	sign_lbl.position = Vector3(0.0, 1.38, 0.11)
+	sign_root.add_child(sign_lbl)
+	HD2DPhysicsBoundaryKit.add_diegetic_barrier(
+		way_root,
+		sign_root,
+		Vector3(0.36, 1.65, 0.36),
+		Transform3D(Basis.IDENTITY, Vector3(2.25, 0.0, -0.35))
+	)
+
+
 func _build_diegetic_perimeter_barriers() -> void:
 	## ZERO INVISIBLE WALLS: Physical Ming-Qing white-plaster tiled walls, riverside stone bollards +
 	## timber guardrails, stacked market crates & watchtower stone balustrade coupled 1:1 with StaticBody3D!
@@ -1485,19 +1593,35 @@ func _build_diegetic_perimeter_barriers() -> void:
 
 			var rail := MeshInstance3D.new()
 			var rm := BoxMesh.new()
-			rm.size = Vector3(0.10, 0.10, span_len)
+			rm.size = Vector3(0.14, 0.12, span_len)
 			rail.mesh = rm
 			rail.material_override = wood_mat
-			rail.position = Vector3(0.0, 0.56, 0.0)
+			rail.position = Vector3(0.0, 0.66, 0.0)
 			rail_vis.add_child(rail)
 
-			var steps: int = maxi(2, int(round(span_len / 1.65)))
+			var rail_low := MeshInstance3D.new()
+			var rml := BoxMesh.new()
+			rml.size = Vector3(0.11, 0.09, span_len)
+			rail_low.mesh = rml
+			rail_low.material_override = wood_mat
+			rail_low.position = Vector3(0.0, 0.36, 0.0)
+			rail_vis.add_child(rail_low)
+
+			var curb_base := MeshInstance3D.new()
+			var cbm := BoxMesh.new()
+			cbm.size = Vector3(0.28, 0.16, span_len + 0.12)
+			curb_base.mesh = cbm
+			curb_base.material_override = stone_mat
+			curb_base.position = Vector3(0.0, 0.08, 0.0)
+			rail_vis.add_child(curb_base)
+
+			var steps: int = maxi(2, int(round(span_len / 1.50)))
 			for si in range(steps + 1):
 				var pz := lerpf(z0, z1, float(si) / float(steps)) - z_mid
 				var post := MeshInstance3D.new()
 				post.mesh = post_m
 				post.material_override = stone_mat
-				post.position = Vector3(0.0, 0.36, pz)
+				post.position = Vector3(0.0, 0.40, pz)
 				rail_vis.add_child(post)
 
 			HD2DPhysicsBoundaryKit.add_diegetic_barrier(

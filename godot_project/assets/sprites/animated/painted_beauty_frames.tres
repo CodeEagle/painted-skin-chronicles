@@ -439,7 +439,7 @@ animations = [{
 }],
 "loop": false,
 "name": &"cast",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -504,7 +504,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_s",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -538,7 +538,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_sw",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -572,7 +572,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_w",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -606,7 +606,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_nw",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -640,7 +640,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_n",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -674,7 +674,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_ne",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -708,7 +708,7 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_e",
-"speed": 8.0
+"speed": 9.2
 }, {
 "frames": [{
 "duration": 1.0,
@@ -742,5 +742,5 @@ animations = [{
 }],
 "loop": true,
 "name": &"walk_se",
-"speed": 8.0
+"speed": 9.2
 }]
