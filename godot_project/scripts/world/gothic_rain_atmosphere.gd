@@ -304,30 +304,49 @@ func _spawn_ground_mist_sheets() -> void:
 
 
 func _spawn_drifting_embers() -> void:
-	var ember_mesh := BoxMesh.new()
-	ember_mesh.size = Vector3(0.068, 0.068, 0.068)
+	# HD2D-PARTICLE-CRAFT-01 (v8.0): Soft SDF bokeh orbs instead of raw unshaded cubes!
+	var ember_quad := QuadMesh.new()
+	ember_quad.size = Vector2(0.20, 0.20)
 
-	var ghost_mat := StandardMaterial3D.new()
-	ghost_mat.albedo_color = Color(0.32, 0.96, 0.76, 0.88)
-	ghost_mat.emission_enabled = true
-	ghost_mat.emission = Color(0.28, 0.94, 0.72)
-	ghost_mat.emission_energy_multiplier = 1.65
-	ghost_mat.roughness = 0.98
-	ghost_mat.metallic = 0.0
-	ghost_mat.metallic_specular = 0.0
-	ghost_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var p_shader: Shader = null
+	if ResourceLoader.exists("res://shaders/hd2d_vfx_particle.gdshader"):
+		p_shader = ResourceLoader.load("res://shaders/hd2d_vfx_particle.gdshader") as Shader
 
-	var vermilion_mat := StandardMaterial3D.new()
-	vermilion_mat.albedo_color = Color(0.98, 0.46, 0.24, 0.88)
-	vermilion_mat.emission_enabled = true
-	vermilion_mat.emission = Color(0.95, 0.42, 0.20)
-	vermilion_mat.emission_energy_multiplier = 1.75
-	vermilion_mat.roughness = 0.98
-	vermilion_mat.metallic = 0.0
-	vermilion_mat.metallic_specular = 0.0
-	vermilion_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	vermilion_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var ghost_mat: Material
+	var vermilion_mat: Material
+	if p_shader != null:
+		var gm := ShaderMaterial.new()
+		gm.shader = p_shader
+		gm.set_shader_parameter("shape_mode", 0)
+		gm.set_shader_parameter("tint_color", Color(0.32, 0.96, 0.76, 0.82))
+		gm.set_shader_parameter("core_color", Color(0.92, 1.0, 0.96, 1.0))
+		gm.set_shader_parameter("emission_boost", 1.55)
+		gm.set_shader_parameter("pixel_steps", 18.0)
+		gm.set_shader_parameter("billboard_mode_flag", 1.0)
+		ghost_mat = gm
+
+		var vm := ShaderMaterial.new()
+		vm.shader = p_shader
+		vm.set_shader_parameter("shape_mode", 0)
+		vm.set_shader_parameter("tint_color", Color(0.98, 0.54, 0.24, 0.84))
+		vm.set_shader_parameter("core_color", Color(1.0, 0.95, 0.80, 1.0))
+		vm.set_shader_parameter("emission_boost", 1.65)
+		vm.set_shader_parameter("pixel_steps", 18.0)
+		vm.set_shader_parameter("billboard_mode_flag", 1.0)
+		vermilion_mat = vm
+	else:
+		var g_std := StandardMaterial3D.new()
+		g_std.albedo_color = Color(0.32, 0.96, 0.76, 0.85)
+		g_std.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		g_std.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		g_std.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ghost_mat = g_std
+		var v_std := StandardMaterial3D.new()
+		v_std.albedo_color = Color(0.98, 0.46, 0.24, 0.85)
+		v_std.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		v_std.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		v_std.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		vermilion_mat = v_std
 
 	var ghost_ratio := 0.45
 	match _biome:
@@ -345,10 +364,9 @@ func _spawn_drifting_embers() -> void:
 		var is_ghost := (float(i) / float(ember_count)) < ghost_ratio
 		var mi := MeshInstance3D.new()
 		mi.name = "Ember_%02d" % i
-		mi.mesh = ember_mesh
+		mi.mesh = ember_quad
 		mi.material_override = ghost_mat if is_ghost else vermilion_mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.rotation_degrees = Vector3(45.0, 45.0, 0.0)
 
 		var anchor := Vector3(
 			_rng.randf_range(_bounds_min.x * 0.82, _bounds_max.x * 0.82),
@@ -366,7 +384,7 @@ func _spawn_drifting_embers() -> void:
 			"amp_x": _rng.randf_range(0.35, 0.95),
 			"amp_y": _rng.randf_range(0.18, 0.48),
 			"amp_z": _rng.randf_range(0.28, 0.72),
-			"base_scale": _rng.randf_range(0.75, 1.35),
+			"base_scale": _rng.randf_range(0.55, 1.55),
 		})
 
 

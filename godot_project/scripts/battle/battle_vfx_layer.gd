@@ -70,6 +70,7 @@ var _ring_shader: Shader = null
 var _needle_mesh: BoxMesh = null
 var _talisman_mesh: BoxMesh = null
 var _diamond_shard_mesh: ArrayMesh = null
+var _particle_kit: HD2DParticleVFXKit = null
 
 
 func _ready() -> void:
@@ -78,6 +79,10 @@ func _ready() -> void:
 
 
 func _ensure_cached_resources() -> void:
+	if _particle_kit == null:
+		_particle_kit = HD2DParticleVFXKit.new()
+		_particle_kit.name = "HD2DParticleVFXKit"
+		add_child(_particle_kit)
 	if _slash_shader == null and ResourceLoader.exists(SLASH_ARC_SHADER_PATH):
 		_slash_shader = ResourceLoader.load(SLASH_ARC_SHADER_PATH) as Shader
 	if _ring_shader == null and ResourceLoader.exists(IMPACT_RING_SHADER_PATH):
@@ -110,6 +115,18 @@ func clear_all() -> void:
 		if is_instance_valid(lt):
 			lt.queue_free()
 	_flash_lights.clear()
+	if _particle_kit != null:
+		_particle_kit.clear_all()
+
+
+func spawn_hurt_impact(
+	world_pos: Vector3,
+	hit_dir: Vector3 = Vector3(-1.0, 0.25, 0.15),
+	style: String = "blade",
+	intensity: float = 1.0
+) -> void:
+	_ensure_cached_resources()
+	_particle_kit.spawn_hurt_impact(world_pos, hit_dir, style, intensity)
 
 
 func spawn_damage_number(world_pos: Vector3, text: String, style: String = "normal") -> void:
@@ -164,23 +181,35 @@ func spawn_skill_vfx(skill_type: String, caster_pos: Vector3, target_pos: Vector
 	_ensure_cached_resources()
 	var kind := skill_type.to_lower().strip_edges()
 	var boost := clampi(boost_level, 0, 3)
+	var hit_dir := (target_pos - caster_pos)
+	hit_dir.y = 0.25
+	if hit_dir.length_squared() < 0.01:
+		hit_dir = Vector3(-1.0, 0.25, 0.15)
+	var inten := 1.0 + float(boost) * 0.18
 	match kind:
 		"sword", "spear":
 			_spawn_blade_vfx(kind == "spear", caster_pos, target_pos, boost)
+			spawn_hurt_impact(target_pos, hit_dir, "blade", inten)
 		"fire":
 			_spawn_fire_vfx(target_pos, boost)
+			spawn_hurt_impact(target_pos, hit_dir, "fire", inten)
 		"frost":
 			_spawn_frost_vfx(target_pos, boost)
+			spawn_hurt_impact(target_pos, hit_dir, "thunder", inten)
 		"light":
 			_spawn_light_vfx(target_pos, boost)
+			spawn_hurt_impact(target_pos, hit_dir, "thunder", inten)
 		"heal":
 			_spawn_heal_vfx(target_pos, boost)
+			spawn_hurt_impact(target_pos, Vector3(0.0, 1.0, 0.1), "heal", 0.85)
 		_:
 			_spawn_arcane_vfx(caster_pos, target_pos, boost)
+			spawn_hurt_impact(target_pos, hit_dir, "blade", inten)
 
 
 func spawn_break_impact(origin: Vector3, is_yaksha_phase2: bool = false) -> void:
 	_ensure_cached_resources()
+	spawn_hurt_impact(origin, Vector3(-0.7, 0.45, 0.22), "break", 1.48)
 	var center := Vector3(origin.x, maxf(1.65, origin.y), origin.z)
 	var ground := Vector3(origin.x, 0.08, origin.z)
 

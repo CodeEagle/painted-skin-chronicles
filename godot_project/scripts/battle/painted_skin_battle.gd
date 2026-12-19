@@ -1990,9 +1990,11 @@ func _execute_selected_command() -> void:
 		if boss_actor != null:
 			boss_actor.play_oneshot_then_idle("hurt")
 			boss_actor.flash_hit()
+			HD2DParticleVFXKit.apply_hurt_recoil(boss_actor, Vector3(-1.0, 0.0, 0.0), 0.44 if boss_shield <= total_hits else 0.28)
 		elif boss_sprite != null:
 			boss_sprite.modulate = Color(2.4, 2.4, 2.4, 1.0)
 			create_tween().tween_property(boss_sprite, "modulate", Color.WHITE, 0.14)
+			HD2DParticleVFXKit.apply_hurt_recoil(boss_sprite, Vector3(-1.0, 0.0, 0.0), 0.34)
 
 		var triggered_break := false
 		if is_weak and not boss_broken:
@@ -2069,6 +2071,13 @@ func _advance_turn() -> void:
 			GameState.party[target_i]["hp"] = maxi(1, int(GameState.party[target_i]["hp"]) - dmg)
 			party_actors[target_i].play_oneshot_then_idle("hurt")
 			party_actors[target_i].flash_hit()
+			HD2DParticleVFXKit.apply_hurt_recoil(party_actors[target_i], Vector3(1.0, 0.0, 0.0), 0.36, Color(2.8, 1.05, 1.05, 1.0))
+			_vfx.spawn_hurt_impact(
+				party_nodes[target_i].position + Vector3(0.0, 1.15, 0.0),
+				Vector3(1.0, 0.24, 0.16),
+				"player_hurt",
+				1.25 if boss_phase2 else 1.05
+			)
 			_vfx.spawn_skill_vfx(
 				"frost" if boss_phase2 else "fire",
 				boss_node.position + Vector3(0.0, 2.2, 0.0),
