@@ -214,11 +214,11 @@ func _build_environment_and_diorama() -> void:
 
 	_moon_light = DirectionalLight3D.new()
 	_moon_light.name = "TaiyuanMoonlight"
-	_moon_light.light_color = Color(1.0, 0.89, 0.64)
-	_moon_light.light_energy = 1.24
+	_moon_light.light_color = Color(1.0, 0.84, 0.58)
+	_moon_light.light_energy = 1.04
 	_moon_light.shadow_enabled = true
 	_moon_light.shadow_bias = 0.04
-	_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
+	_moon_light.rotation_degrees = Vector3(-34.0, -42.0, 0.0)
 	add_child(_moon_light)
 
 	# Distant misty mountain & moonlit pagoda horizon panorama (Acts 2-5 twilight/night)
@@ -465,10 +465,11 @@ func _build_environment_and_diorama() -> void:
 	add_child(gate_beam)
 	_dusk_beams.append(gate_beam)
 
-	# Warm Golden Morning Sunbeams slanting across the plaza (Act 1 & Act 6/Post-Game)
+	# Warm Golden-Hour Morning Sunbeams slanting across the arched bridge & open courtyard (clear of roofs!)
 	for sun_spec in [
-		[Vector3(-1.5, 4.8, -1.2), Color(1.0, 0.94, 0.74, 0.11), 0.75, 3.8, 10.5, Vector3(14.0, 0.0, -24.0)],
-		[Vector3(4.2, 5.0, -2.0), Color(1.0, 0.92, 0.70, 0.10), 0.65, 3.4, 10.0, Vector3(14.0, 0.0, -24.0)],
+		[Vector3(-2.6, 4.6, 1.0), Color(1.0, 0.84, 0.54, 0.09), 0.55, 2.9, 8.8, Vector3(12.0, 0.0, -22.0)],
+		[Vector3(3.6, 4.6, 1.4), Color(1.0, 0.82, 0.50, 0.08), 0.50, 2.6, 7.8, Vector3(14.0, 0.0, -24.0)],
+		[Vector3(0.4, 5.2, -4.4), Color(0.76, 0.84, 0.98, 0.06), 0.65, 3.2, 9.6, Vector3(10.0, 0.0, 16.0)],
 	]:
 		var sbeam := HD2DSceneHelpers.spawn_volumetric_beam(
 			sun_spec[0], sun_spec[1], float(sun_spec[2]), float(sun_spec[3]), float(sun_spec[4]), sun_spec[5]
@@ -978,20 +979,21 @@ func apply_act_atmosphere(act_id: String) -> void:
 		if rip_n != null:
 			rip_n.visible = not is_morning
 
-	# Modulate ground, grass, canal water & street lantern energies for rich sunlit Octopath morning vs rainy dusk
-	var stone_tint := Color(0.68, 0.63, 0.54) if is_morning else Color(0.72, 0.76, 0.84)
+	# Night-inspired cinematic chiaroscuro for Daytime: cool blue-slate stone shadows, deep reflective canal,
+	# and glowing dawn lanterns (never flat washed-out daylight!)
+	var stone_tint := Color(0.68, 0.71, 0.77) if is_morning else Color(0.72, 0.76, 0.84)
 	if _west_stone_mat != null:
 		_west_stone_mat.albedo_color = stone_tint
 	if _east_stone_mat != null:
 		_east_stone_mat.albedo_color = stone_tint
 	if _grass_mat != null:
-		_grass_mat.albedo_color = Color(0.54, 0.62, 0.25) if is_morning else Color(0.46, 0.56, 0.46)
+		_grass_mat.albedo_color = Color(0.42, 0.54, 0.34) if is_morning else Color(0.46, 0.56, 0.46)
 	if _canal_mat != null:
 		if is_morning:
-			_canal_mat.set_shader_parameter("deep_color", Color(0.10, 0.19, 0.24, 0.92))
-			_canal_mat.set_shader_parameter("shallow_color", Color(0.20, 0.34, 0.36, 0.92))
-			_canal_mat.set_shader_parameter("foam_color", Color(0.56, 0.64, 0.60, 0.88))
-			_canal_mat.set_shader_parameter("lantern_reflect_color", Color(0.96, 0.76, 0.44, 0.80))
+			_canal_mat.set_shader_parameter("deep_color", Color(0.06, 0.12, 0.20, 0.95))
+			_canal_mat.set_shader_parameter("shallow_color", Color(0.13, 0.24, 0.34, 0.95))
+			_canal_mat.set_shader_parameter("foam_color", Color(0.46, 0.64, 0.72, 0.92))
+			_canal_mat.set_shader_parameter("lantern_reflect_color", Color(1.0, 0.74, 0.36, 0.96))
 		else:
 			_canal_mat.set_shader_parameter("deep_color", Color(0.06, 0.11, 0.18, 0.95))
 			_canal_mat.set_shader_parameter("shallow_color", Color(0.12, 0.21, 0.31, 0.95))
@@ -1000,61 +1002,65 @@ func apply_act_atmosphere(act_id: String) -> void:
 	for sl in _scene_lantern_lights:
 		var lnode: OmniLight3D = sl["light"]
 		if is_instance_valid(lnode):
-			# Claude Opus morning discipline: keep daytime lanterns subtle so sky & sunlit walls lead value hierarchy!
-			var mult: float = float(sl["morning_scale"]) * 0.28 if is_morning else 1.0
+			# Keep misty-dawn lanterns & study windows glowing warmly against cool blue morning shadows!
+			var mult: float = maxf(0.72, float(sl["morning_scale"]) * 1.15) if is_morning else 1.0
 			lnode.light_energy = float(sl["base_energy"]) * mult
 
 	match act_id:
 		"act1_morning_encounter":
-			# Balanced Warm Sunlit Octopath Early Morning Dawn (matches Ref 1 luma=0.31, warm_cool=+0.07, clip <0.5%!)
+			# Cinematic Misty Golden-Hour Dawn (transfers Title Screen's cool-shadow / warm-lantern bloom & depth fog to daytime!)
 			if _morning_sky == null:
 				_morning_sky = HD2DSceneHelpers.make_morning_dawn_sky()
 			env.background_mode = Environment.BG_SKY
 			env.sky = _morning_sky
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_sky_contribution = 0.24
-			env.ambient_light_color = Color(0.62, 0.56, 0.40)
-			env.ambient_light_energy = 0.54
-			env.tonemap_exposure = 0.97
-			env.adjustment_brightness = 1.02
+			env.ambient_light_sky_contribution = 0.16
+			env.ambient_light_color = Color(0.28, 0.36, 0.50)
+			env.ambient_light_energy = 0.40
+			env.tonemap_exposure = 0.90
+			env.adjustment_brightness = 1.00
 			env.adjustment_contrast = 1.04
-			env.adjustment_saturation = 1.14
-			env.fog_light_color = Color(0.34, 0.42, 0.56)
-			env.fog_density = 0.0018
-			env.fog_aerial_perspective = 0.14
-			env.glow_hdr_threshold = 1.38
+			env.adjustment_saturation = 1.06
+			env.fog_light_color = Color(0.24, 0.31, 0.43)
+			env.fog_density = 0.010
+			env.fog_aerial_perspective = 0.22
+			env.glow_intensity = 0.48
+			env.glow_bloom = 0.16
+			env.glow_hdr_threshold = 1.06
 			if not OS.has_feature("web"):
-				env.volumetric_fog_density = 0.0020
-				env.volumetric_fog_albedo = Color(0.38, 0.42, 0.50)
-				env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
-			_moon_light.light_color = Color(1.0, 0.89, 0.62)
-			_moon_light.light_energy = 1.86
-			_moon_light.rotation_degrees = Vector3(-38.0, -32.0, 0.0)
+				env.volumetric_fog_density = 0.012
+				env.volumetric_fog_albedo = Color(0.30, 0.38, 0.50)
+				env.volumetric_fog_emission = Color(0.03, 0.035, 0.045)
+			_moon_light.light_color = Color(1.0, 0.84, 0.58)
+			_moon_light.light_energy = 1.04
+			_moon_light.rotation_degrees = Vector3(-34.0, -42.0, 0.0)
 		"act6_heart_restoration_epilogue", "postgame_free_roam":
-			# Warm golden morning clearing
+			# Clear golden-hour dawn epilogue (warm raking sunlight over cool blue morning shadows)
 			if _morning_sky == null:
 				_morning_sky = HD2DSceneHelpers.make_morning_dawn_sky()
 			env.background_mode = Environment.BG_SKY
 			env.sky = _morning_sky
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_sky_contribution = 0.30
-			env.ambient_light_color = Color(0.48, 0.52, 0.64)
-			env.ambient_light_energy = 0.62
-			env.tonemap_exposure = 1.06
-			env.adjustment_brightness = 1.02
-			env.adjustment_contrast = 1.12
-			env.adjustment_saturation = 1.12
-			env.fog_light_color = Color(0.34, 0.40, 0.54)
-			env.fog_density = 0.0022
-			env.fog_aerial_perspective = 0.16
-			env.glow_hdr_threshold = 1.16
+			env.ambient_light_sky_contribution = 0.20
+			env.ambient_light_color = Color(0.32, 0.40, 0.54)
+			env.ambient_light_energy = 0.44
+			env.tonemap_exposure = 0.94
+			env.adjustment_brightness = 1.01
+			env.adjustment_contrast = 1.04
+			env.adjustment_saturation = 1.08
+			env.fog_light_color = Color(0.28, 0.35, 0.48)
+			env.fog_density = 0.0085
+			env.fog_aerial_perspective = 0.20
+			env.glow_intensity = 0.46
+			env.glow_bloom = 0.15
+			env.glow_hdr_threshold = 1.08
 			if not OS.has_feature("web"):
-				env.volumetric_fog_density = 0.0024
-				env.volumetric_fog_albedo = Color(0.36, 0.42, 0.54)
-				env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
-			_moon_light.light_color = Color(1.0, 0.90, 0.74)
-			_moon_light.light_energy = 1.98
-			_moon_light.rotation_degrees = Vector3(-36.0, -28.0, 0.0)
+				env.volumetric_fog_density = 0.009
+				env.volumetric_fog_albedo = Color(0.32, 0.40, 0.52)
+				env.volumetric_fog_emission = Color(0.03, 0.035, 0.045)
+			_moon_light.light_color = Color(1.0, 0.86, 0.62)
+			_moon_light.light_energy = 1.16
+			_moon_light.rotation_degrees = Vector3(-34.0, -38.0, 0.0)
 		"act3_seek_whisk_midnight_terror":
 			# Tense midnight terror (atmospheric & legible, never pitch-black mud)
 			env.background_mode = Environment.BG_COLOR

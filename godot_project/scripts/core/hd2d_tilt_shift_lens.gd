@@ -41,9 +41,9 @@ func set_lens_mode(mode: String, is_mobile: bool = false, _is_web: bool = false)
 			_mat.set_shader_parameter("bottom_blur_start", 0.73 if is_mobile else 0.71)
 			_mat.set_shader_parameter("top_blur_frac", 0.025 if is_mobile else 0.028)
 			_mat.set_shader_parameter("bottom_blur_frac", 0.027 if is_mobile else 0.030)
-			_mat.set_shader_parameter("bokeh_highlight_boost", 0.22)
-			_mat.set_shader_parameter("edge_vignette", 0.16)
-			_mat.set_shader_parameter("radial_vignette", 0.24)
+			_mat.set_shader_parameter("bokeh_highlight_boost", 0.24)
+			_mat.set_shader_parameter("edge_vignette", 0.22)
+			_mat.set_shader_parameter("radial_vignette", 0.36)
 			_rect.visible = true
 		"battle":
 			_mat.set_shader_parameter("top_blur_end", 0.24)

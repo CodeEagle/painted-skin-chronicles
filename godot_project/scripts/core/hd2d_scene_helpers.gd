@@ -143,20 +143,19 @@ static func make_matte_ground_material(
 
 
 static func make_morning_dawn_sky() -> Sky:
-	## Luminous Octopath morning-dawn Sky + ProceduralSkyMaterial.
-	## Wraps cerulean-to-mist horizon cleanly into the lower hemisphere so -20..-21 deg
-	## telephoto diorama cameras always see luminous blue-white dawn sky behind skylines.
+	## Moody cinematic blue-hour-to-golden-dawn Sky + ProceduralSkyMaterial.
+	## Mirrors the nighttime scene's deep atmospheric contrast so daylight never looks flat or washed out.
 	var sky := Sky.new()
 	var mat := ProceduralSkyMaterial.new()
-	mat.sky_top_color = Color(0.14, 0.24, 0.44)
-	mat.sky_horizon_color = Color(0.46, 0.55, 0.68)
-	mat.sky_curve = 0.34
-	mat.sky_energy_multiplier = 0.86
-	mat.ground_horizon_color = Color(0.38, 0.46, 0.58)
-	mat.ground_bottom_color = Color(0.16, 0.22, 0.34)
-	mat.ground_curve = 0.26
-	mat.sun_angle_max = 22.0
-	mat.sun_curve = 0.20
+	mat.sky_top_color = Color(0.09, 0.16, 0.30)
+	mat.sky_horizon_color = Color(0.32, 0.40, 0.54)
+	mat.sky_curve = 0.38
+	mat.sky_energy_multiplier = 0.72
+	mat.ground_horizon_color = Color(0.24, 0.31, 0.42)
+	mat.ground_bottom_color = Color(0.10, 0.14, 0.22)
+	mat.ground_curve = 0.28
+	mat.sun_angle_max = 20.0
+	mat.sun_curve = 0.22
 	sky.sky_material = mat
 	return sky
 
@@ -168,36 +167,36 @@ static func build_hd2d_environment(is_boss_sanctum: bool = false, is_morning_daw
 		env.background_mode = Environment.BG_SKY
 		env.sky = make_morning_dawn_sky()
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_sky_contribution = 0.24
-		env.ambient_light_color = Color(0.54, 0.48, 0.37)
-		env.ambient_light_energy = 0.38
+		env.ambient_light_sky_contribution = 0.16
+		env.ambient_light_color = Color(0.28, 0.36, 0.50)
+		env.ambient_light_energy = 0.40
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 0.79
+		env.tonemap_exposure = 0.90
 
 		env.adjustment_enabled = true
-		env.adjustment_brightness = 1.01
-		env.adjustment_contrast = 1.00
-		env.adjustment_saturation = 1.14
+		env.adjustment_brightness = 1.00
+		env.adjustment_contrast = 1.04
+		env.adjustment_saturation = 1.06
 
 		if not OS.has_feature("web"):
 			env.ssao_enabled = true
-			env.ssao_radius = 0.70
-			env.ssao_intensity = 0.80
-			env.ssao_power = 1.25
+			env.ssao_radius = 0.72
+			env.ssao_intensity = 0.85
+			env.ssao_power = 1.30
 			env.volumetric_fog_enabled = true
-			env.volumetric_fog_density = 0.0024
-			env.volumetric_fog_albedo = Color(0.38, 0.42, 0.50)
-			env.volumetric_fog_emission = Color(0.0, 0.0, 0.0)
-			env.volumetric_fog_anisotropy = 0.55
+			env.volumetric_fog_density = 0.012
+			env.volumetric_fog_albedo = Color(0.30, 0.38, 0.50)
+			env.volumetric_fog_emission = Color(0.03, 0.035, 0.045)
+			env.volumetric_fog_anisotropy = 0.58
 
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.36, 0.40, 0.48)
-		env.fog_density = 0.0042
-		env.fog_aerial_perspective = 0.18
+		env.fog_light_color = Color(0.24, 0.31, 0.43)
+		env.fog_density = 0.010
+		env.fog_aerial_perspective = 0.22
 		env.glow_enabled = true
-		env.glow_intensity = 0.34
-		env.glow_bloom = 0.11
-		env.glow_hdr_threshold = 1.15
+		env.glow_intensity = 0.48
+		env.glow_bloom = 0.16
+		env.glow_hdr_threshold = 1.06
 		we.environment = env
 		return we
 
@@ -248,12 +247,12 @@ static func spawn_morning_sky_backdrop(
 	var w := 256
 	var h := 128
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var zenith_col := Color(0.15, 0.25, 0.46)
-	var mid_sky_col := Color(0.34, 0.46, 0.66)
-	var horizon_col := Color(0.58, 0.66, 0.78)
-	var cloud_lit := Color(0.86, 0.88, 0.90)
-	var cloud_warm := Color(0.84, 0.78, 0.68)
-	var cloud_shad := Color(0.42, 0.52, 0.66)
+	var zenith_col := Color(0.09, 0.15, 0.29)
+	var mid_sky_col := Color(0.22, 0.32, 0.49)
+	var horizon_col := Color(0.42, 0.47, 0.57)
+	var cloud_lit := Color(0.72, 0.68, 0.64)
+	var cloud_warm := Color(0.78, 0.62, 0.46)
+	var cloud_shad := Color(0.26, 0.34, 0.48)
 
 	# Multi-layered sunlit cumulus cloud puffs across upper-center & horizon band
 	var cloud_puffs: Array[Vector4] = [
